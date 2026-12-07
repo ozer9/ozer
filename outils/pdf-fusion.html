@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fusionner des PDF — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-multiple data-accept="application/pdf,.pdf" data-icon="⧉"
+        data-title="Dépose les PDF à fusionner" data-sub="Range-les dans l'ordre et choisis éventuellement les pages de chacun."></section>
+
+      <section id="work" class="split" hidden>
+        <ul id="list" class="file-list"></ul>
+        <div class="controls">
+          <h2>// fusion</h2>
+          <p class="status">Pages : laisse vide pour tout garder, ou écris par exemple <code>1-3, 5, 8-</code>.</p>
+          <div class="btns">
+            <button id="merge" class="btn btn-primary" type="button">Fusionner</button>
+            <button class="btn" type="button" onclick="Kit.pickAgain()">Ajouter des PDF</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $, el } = Kit;
+    const files = [], pick = new Map(); // fichier → pages choisies
+    const list = Kit.fileList($("#list"), files, {
+      extra: (f) => el("input", { type: "text", value: pick.get(f) ?? "", placeholder: "toutes les pages", ariaLabel: `Pages de ${f.name}`,
+        oninput: (e) => { pick.set(f, e.target.value); Kit.hideResult(); } }),
+      onchange: () => { Kit.hideResult(); if (!files.length) location.reload(); },
+    });
+    $("[data-dropzone]").addEventListener("files", (e) => {
+      files.push(...e.detail);
+      list.render();
+      Kit.showWork($("#work"));
+    });
+
+    $("#merge").addEventListener("click", () => Kit.run($("#merge"), "Fusion…", async () => {
+      const { PDFDocument } = await Kit.lib("pdflib");
+      const out = await PDFDocument.create();
+      for (const f of files) {
+        const src = await Kit.loadPdf(f);
+        let idx;
+        try { idx = (pick.get(f) ?? "").trim() ? Kit.ranges(pick.get(f), src.getPageCount()).flat() : src.getPageIndices(); }
+        catch (e) { throw new Error(`${f.name} : ${e.message}`); }
+        (await out.copyPages(src, idx)).forEach((p) => out.addPage(p));
+      }
+      Kit.result(Kit.pdfBlob(await out.save()), "fusion.pdf", `${out.getPageCount()} pages · ${files.length} fichiers`);
+    }));
+  </script>
+</body>
+</html>

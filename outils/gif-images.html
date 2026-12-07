@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Créateur de GIF — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-multiple data-accept="image/*" data-icon="◫"
+        data-title="Dépose les images du GIF" data-sub="Range-les dans l'ordre, choisis la vitesse, et c'est parti."></section>
+
+      <section id="work" class="split" hidden>
+        <div class="work">
+          <ul id="list" class="file-list"></ul>
+          <div class="stage" id="stage" hidden><img id="preview" alt="Aperçu du GIF"></div>
+        </div>
+        <div class="controls">
+          <h2>// animation</h2>
+          <label class="field"><span>Durée par image <output></output></span><input id="delay" type="range" min="20" max="2000" step="10" value="300" data-unit=" ms"></label>
+          <label class="field"><span>Largeur <output></output></span><input id="width" type="range" min="64" max="1024" step="16" value="480" data-unit=" px"></label>
+          <label class="field"><span>Fond</span><div class="color-row"><input id="bg" type="color" value="#ffffff"></div></label>
+          <label class="check"><input id="loop" type="checkbox" checked> Boucle infinie</label>
+          <div class="btns">
+            <button id="make" class="btn btn-primary" type="button">Créer le GIF</button>
+            <button class="btn" type="button" onclick="Kit.pickAgain()">Ajouter des images</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $, el } = Kit;
+    let files = [];
+    const list = Kit.fileList($("#list"), files, { onchange: () => { Kit.hideResult(); if (!files.length) location.reload(); } });
+    $("[data-dropzone]").addEventListener("files", (e) => {
+      files.push(...e.detail);
+      list.render();
+      Kit.showWork($("#work"));
+    });
+
+    $("#make").addEventListener("click", () => Kit.run($("#make"), "Chargement de l'encodeur GIF…", async () => {
+      const { GIFEncoder, quantize, applyPalette } = await Kit.lib("gifenc");
+      const imgs = [];
+      for (const f of files) imgs.push(await Kit.loadImage(f).catch(() => { throw new Error(`image illisible : ${f.name}`); }));
+      // Toutes les images prennent le format de la première, centrées sur le fond.
+      const w = +$("#width").value;
+      const h = Math.max(1, Math.round((w * imgs[0].naturalHeight) / imgs[0].naturalWidth));
+      const c = el("canvas", { width: w, height: h });
+      const g = c.getContext("2d", { willReadFrequently: true });
+      const gif = GIFEncoder();
+      for (const [i, img] of imgs.entries()) {
+        Kit.status(`Image ${i + 1} / ${imgs.length}…`);
+        g.fillStyle = $("#bg").value;
+        g.fillRect(0, 0, w, h);
+        const k = Math.min(w / img.naturalWidth, h / img.naturalHeight);
+        const iw = img.naturalWidth * k, ih = img.naturalHeight * k;
+        g.drawImage(img, (w - iw) / 2, (h - ih) / 2, iw, ih);
+        URL.revokeObjectURL(img.src);
+        const { data } = g.getImageData(0, 0, w, h);
+        const palette = quantize(data, 256);
+        gif.writeFrame(applyPalette(data, palette), w, h, { palette, delay: +$("#delay").value, repeat: $("#loop").checked ? 0 : -1 });
+        await new Promise(requestAnimationFrame); // laisse la page respirer
+      }
+      gif.finish();
+      const blob = new Blob([gif.bytes()], { type: "image/gif" });
+      $("#preview").src = URL.createObjectURL(blob);
+      $("#stage").hidden = false;
+      Kit.result(blob, "animation.gif", `${imgs.length} images · ${w} × ${h} px`);
+    }));
+  </script>
+</body>
+</html>

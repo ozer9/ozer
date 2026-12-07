@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vidéo vers GIF — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-accept="video/*,.mkv,.mov" data-icon="◫"
+        data-title="Dépose une vidéo" data-sub="Choisis un passage de 20 secondes maximum et transforme-le en GIF animé."></section>
+
+      <section id="work" class="work" hidden>
+        <div class="split">
+          <div class="trim">
+            <video id="video" class="trim-video" playsinline></video>
+          </div>
+          <div class="controls">
+            <h2>// gif</h2>
+            <span class="field"><span>Images par seconde</span></span>
+            <div id="fps"></div>
+            <label class="field"><span>Largeur <output></output></span><input id="width" type="range" min="120" max="720" step="20" value="400" data-unit=" px"></label>
+            <label class="check"><input id="loop" type="checkbox" checked> Boucle infinie</label>
+            <div class="btns">
+              <button id="play" class="btn" type="button">▶ Voir le passage</button>
+              <button id="make" class="btn btn-primary" type="button">Créer le GIF</button>
+              <button class="btn" type="button" onclick="Kit.pickAgain()">Autre vidéo</button>
+            </div>
+            <progress id="progress" max="1" value="0" hidden></progress>
+          </div>
+        </div>
+        <div class="stage" id="stage" hidden><img id="preview" alt="Aperçu du GIF"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $, el } = Kit;
+    $("#fps").replaceWith(Kit.seg("fps", [["5", "5"], ["10", "10"], ["15", "15"], ["20", "20"]], "10"));
+    const MAX = 20;
+    const video = $("#video");
+    const tl = Kit.timeline(video);
+    video.after(tl.root);
+    tl.onchange = Kit.hideResult;
+    video.addEventListener("click", () => (video.paused ? video.play() : video.pause()));
+    $("#play").addEventListener("click", () => tl.playRange());
+    let file;
+    $("[data-dropzone]").addEventListener("file", (e) => {
+      file = e.detail;
+      if (video.src) URL.revokeObjectURL(video.src);
+      video.src = URL.createObjectURL(file);
+      $("#stage").hidden = true;
+      Kit.showWork($("#work"));
+      Kit.once(video, "loadedmetadata").then(() => {
+        // Passage de départ : les 5 premières secondes.
+        const end = tl.root.querySelectorAll("input")[1];
+        end.value = Math.min(+end.max, 5);
+        end.dispatchEvent(new Event("input"));
+        video.currentTime = 0;
+      });
+    });
+
+    $("#make").addEventListener("click", () => Kit.run($("#make"), "Chargement de l'encodeur GIF…", async () => {
+      const len = tl.end - tl.start;
+      if (len > MAX) throw new Error(`passage trop long (${Kit.fmtTime(len)}) : ${MAX} s maximum, rapproche les poignées`);
+      const { GIFEncoder, quantize, applyPalette } = await Kit.lib("gifenc");
+      const fps = +Kit.radio("fps"), w = +$("#width").value;
+      const h = Math.round((w * video.videoHeight) / video.videoWidth / 2) * 2;
+      const c = el("canvas", { width: w, height: h });
+      const g = c.getContext("2d", { willReadFrequently: true });
+      const gif = GIFEncoder();
+      const n = Math.max(1, Math.round(len * fps));
+      video.pause();
+      const bar = $("#progress");
+      bar.hidden = false;
+      try {
+        for (let i = 0; i < n; i++) {
+          await Kit.seek(video, tl.start + i / fps);
+          g.drawImage(video, 0, 0, w, h);
+          const { data } = g.getImageData(0, 0, w, h);
+          const palette = quantize(data, 256);
+          gif.writeFrame(applyPalette(data, palette), w, h, { palette, delay: 1000 / fps, repeat: $("#loop").checked ? 0 : -1 });
+          bar.value = (i + 1) / n;
+          Kit.status(`Image ${i + 1} / ${n}…`);
+        }
+      } finally { bar.hidden = true; }
+      gif.finish();
+      const blob = new Blob([gif.bytes()], { type: "image/gif" });
+      $("#preview").src = URL.createObjectURL(blob);
+      $("#stage").hidden = false;
+      Kit.result(blob, `${Kit.baseName(file)}.gif`, `${n} images · ${w} × ${h} px · ${Kit.fmtTime(len)}`);
+    }));
+  </script>
+</body>
+</html>

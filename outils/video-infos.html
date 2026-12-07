@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Infos vidéo — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-accept="video/*,.mkv,.mov" data-icon="ⓘ"
+        data-title="Dépose une vidéo" data-sub="Durée, résolution, codecs, images par seconde, débit et métadonnées."></section>
+
+      <section id="work" class="split" hidden>
+        <div class="stage"><video id="video" controls playsinline></video></div>
+        <div class="controls">
+          <h2>// fiche technique</h2>
+          <div id="info"></div>
+          <div class="btns"><button class="btn" type="button" onclick="Kit.pickAgain()">Autre vidéo</button></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $ } = Kit;
+    $("[data-dropzone]").addEventListener("file", (e) => Kit.run(null, "Analyse…", async () => {
+      const file = e.detail, video = $("#video");
+      const rows = await Kit.mediaInfo(file);
+      if (video.src) URL.revokeObjectURL(video.src);
+      video.src = URL.createObjectURL(file);
+      $("#info").replaceChildren(Kit.infoTable(rows));
+      Kit.showWork($("#work"));
+    }));
+  </script>
+</body>
+</html>

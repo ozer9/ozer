@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Photo webcam — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <header class="page-head">
+        <p class="eyebrow" id="eyebrow"></p>
+        <h1 class="display" id="title"></h1>
+        <p id="lead"></p>
+      </header>
+
+      <section class="work">
+        <div class="split">
+          <div class="stage">
+            <div class="crop-wrap"><video id="live" muted playsinline></video><div id="count" class="countdown" hidden></div></div>
+            <p id="idle" class="status">Allume la caméra pour commencer.</p>
+          </div>
+          <div class="controls">
+            <h2>// photo</h2>
+            <span class="field"><span>Compte à rebours</span></span>
+            <div id="delay"></div>
+            <div id="fmt"></div>
+            <label class="check"><input id="mirror" type="checkbox" checked> Effet miroir</label>
+            <div class="btns">
+              <button id="on" class="btn" type="button">Allumer la caméra</button>
+              <button id="shoot" class="btn btn-primary" type="button" disabled>📷 Prendre</button>
+              <button id="zip" class="btn" type="button" disabled>Tout en ZIP</button>
+            </div>
+          </div>
+        </div>
+        <div id="gallery" class="gallery"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $, el } = Kit;
+    $("#eyebrow").textContent = "// enregistrement";
+    $("#title").textContent = "Photo webcam";
+    $("#lead").textContent = "Prends des photos avec ta caméra ; clique sur une miniature pour la télécharger.";
+    $("#delay").replaceWith(Kit.seg("delay", [["0", "Aucun"], ["3", "3 s"], ["5", "5 s"], ["10", "10 s"]], "3"));
+    $("#fmt").replaceWith(Kit.seg("fmt", [["image/png", "PNG"], ["image/jpeg", "JPEG"]]));
+    const video = $("#live"), shots = [];
+    let stream = null;
+    const mirror = () => (video.style.transform = $("#mirror").checked ? "scaleX(-1)" : "");
+    $("#mirror").addEventListener("change", mirror);
+    mirror();
+
+    $("#on").addEventListener("click", () => Kit.run($("#on"), "Autorisation…", async () => {
+      if (stream) { // éteindre
+        stream.getTracks().forEach((t) => t.stop());
+        stream = video.srcObject = null;
+        $("#on").textContent = "Allumer la caméra";
+        $("#shoot").disabled = true;
+        $("#idle").hidden = false;
+        return Kit.status("Caméra éteinte.");
+      }
+      try { stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1920 } } }); }
+      catch (e) { throw new Error(e.name === "NotAllowedError" ? "accès à la caméra refusé" : "aucune caméra disponible"); }
+      video.srcObject = stream;
+      await video.play();
+      $("#on").textContent = "Éteindre la caméra";
+      $("#shoot").disabled = false;
+      $("#idle").hidden = true;
+      Kit.status("");
+    }));
+
+    $("#shoot").addEventListener("click", () => Kit.run($("#shoot"), "", async () => {
+      const count = $("#count");
+      for (let s = +Kit.radio("delay"); s > 0; s--) {
+        count.textContent = s;
+        count.hidden = false;
+        await new Promise((ok) => setTimeout(ok, 1000));
+      }
+      count.hidden = true;
+      if (!stream) return;
+      const c = el("canvas", { width: video.videoWidth, height: video.videoHeight });
+      const g = c.getContext("2d");
+      if ($("#mirror").checked) { g.translate(c.width, 0); g.scale(-1, 1); }
+      g.drawImage(video, 0, 0);
+      const type = Kit.radio("fmt"), blob = await Kit.canvasBlob(c, type, 0.92);
+      const name = `photo-${new Date().toLocaleString("sv").replace(/[ :]/g, "-")}-${shots.length + 1}.${Kit.extOf(type)}`;
+      shots.push({ name, data: blob });
+      $("#gallery").prepend(el("figure", { title: "Cliquer pour télécharger", style: "cursor: pointer", onclick: () => Kit.download(blob, name) },
+        el("img", { src: URL.createObjectURL(blob), alt: `Photo ${shots.length}` }), el("figcaption", {}, `${c.width} × ${c.height} · ${Kit.fmtSize(blob.size)}`)));
+      $("#zip").disabled = false;
+      Kit.status(`${shots.length} photo(s)`);
+    }));
+    $("#zip").addEventListener("click", () => Kit.run($("#zip"), "Création du ZIP…", async () => {
+      Kit.result(await Kit.makeZip(shots), "photos-webcam.zip", `${shots.length} photos`);
+    }));
+  </script>
+</body>
+</html>

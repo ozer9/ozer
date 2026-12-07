@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Extracteur d'images de GIF — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-accept="image/gif,image/webp,image/apng,image/png,.gif,.webp,.apng" data-icon="▦"
+        data-title="Dépose un GIF animé" data-sub="Chaque image est extraite en PNG (WebP et APNG animés aussi)."></section>
+
+      <section id="work" class="work" hidden>
+        <div class="btns">
+          <button id="zip" class="btn btn-primary" type="button">Tout en ZIP</button>
+          <button class="btn" type="button" onclick="Kit.pickAgain()">Autre GIF</button>
+        </div>
+        <div id="gallery" class="gallery"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $, el } = Kit;
+    let file, frames = [];
+
+    $("[data-dropzone]").addEventListener("file", (e) => Kit.run(null, "Lecture des images…", async () => {
+      if (!("ImageDecoder" in window)) throw new Error("ton navigateur ne sait pas découper les GIF (essaie Chrome ou Edge)");
+      file = e.detail;
+      frames = [];
+      $("#gallery").replaceChildren();
+      Kit.showWork($("#work"));
+      // ImageDecoder rend chaque image déjà composée (comme à l'écran).
+      const dec = new ImageDecoder({ data: await file.arrayBuffer(), type: file.type || "image/gif" });
+      await dec.tracks.ready;
+      const n = dec.tracks.selectedTrack.frameCount;
+      for (let i = 0; i < n; i++) {
+        const { image } = await dec.decode({ frameIndex: i });
+        const c = el("canvas", { width: image.displayWidth, height: image.displayHeight });
+        c.getContext("2d").drawImage(image, 0, 0);
+        const ms = Math.round((image.duration ?? 0) / 1000);
+        image.close();
+        const name = `${Kit.baseName(file)}-${String(i + 1).padStart(3, "0")}.png`;
+        frames.push({ c, name });
+        $("#gallery").append(el("figure", {}, c, el("figcaption", {}, `#${i + 1}${ms ? ` · ${ms} ms` : ""}`)));
+        Kit.status(`${i + 1} / ${n} images`);
+      }
+      dec.close();
+      Kit.status(`${n} images · ${frames[0].c.width} × ${frames[0].c.height} px`);
+    }));
+
+    $("#zip").addEventListener("click", () => Kit.run($("#zip"), "Création du ZIP…", async () => {
+      const entries = [];
+      for (const f of frames) entries.push({ name: f.name, data: await Kit.canvasBlob(f.c) });
+      Kit.result(await Kit.makeZip(entries), `${Kit.baseName(file)}-images.zip`, `${entries.length} PNG`);
+    }));
+  </script>
+</body>
+</html>

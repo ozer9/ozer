@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Audio — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-accept="audio/*,video/*,.mp3,.m4a,.ogg,.opus,.flac,.wav,.aac,.mkv" data-icon="♪"
+        data-title="Dépose un son" data-sub="Le résultat est un WAV, calculé sur ton appareil."></section>
+
+      <section id="work" class="split" hidden>
+        <div class="work">
+          <p id="filename" class="trim-name"></p>
+          <canvas id="wave" class="wave"></canvas>
+          <audio id="audio" controls></audio>
+          <p class="status" id="out-label" hidden>Résultat :</p>
+          <audio id="out" controls hidden></audio>
+        </div>
+        <div class="controls">
+          <h2 id="op-title"></h2>
+          <div id="fields" class="work"></div>
+          <div class="btns">
+            <button id="go" class="btn btn-primary" type="button">Lancer</button>
+            <button class="btn" type="button" onclick="Kit.pickAgain()">Autre son</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $, el } = Kit;
+    // Curseur avec sa valeur affichée.
+    const range = (id, label, min, max, step, value, unit = "") =>
+      el("label", { className: "field" }, el("span", {}, `${label} `, el("output")),
+        el("input", { id, type: "range", min, max, step, value, dataset: { unit } }));
+    const v = (id) => +$(`#${id}`).value;
+    const copyBuf = (b) => { const o = Kit.newBuffer(b.numberOfChannels, b.length, b.sampleRate); for (let c = 0; c < b.numberOfChannels; c++) o.copyToChannel(b.getChannelData(c), c); return o; };
+
+    // Tempo et hauteur avec SoundTouch (sortie stéréo entrelacée).
+    async function soundtouch(buf, { tempo = 1, semitones = 0 }) {
+      const { SoundTouch, SimpleFilter, WebAudioBufferSource } = await Kit.lib("soundtouch");
+      const st = new SoundTouch();
+      st.tempo = tempo;
+      st.pitchSemitones = semitones;
+      // Une seconde de silence en plus pour vider le tampon interne de SoundTouch (sinon la fin est perdue).
+      const padded = Kit.newBuffer(buf.numberOfChannels, buf.length + buf.sampleRate, buf.sampleRate);
+      for (let c = 0; c < buf.numberOfChannels; c++) padded.copyToChannel(buf.getChannelData(c), c);
+      const filter = new SimpleFilter(new WebAudioBufferSource(padded), st);
+      const max = Math.round(buf.length / tempo);
+      const L = new Float32Array(max), R = new Float32Array(max), chunk = new Float32Array(8192 * 2);
+      let len = 0;
+      for (let n; len < max && (n = filter.extract(chunk, 8192)) > 0;) {
+        for (let i = 0; i < n && len < max; i++, len++) { L[len] = chunk[2 * i]; R[len] = chunk[2 * i + 1]; }
+      }
+      const ch = buf.numberOfChannels > 1 ? 2 : 1;
+      const out = Kit.newBuffer(ch, len, buf.sampleRate);
+      out.copyToChannel(L.subarray(0, len), 0);
+      if (ch > 1) out.copyToChannel(R.subarray(0, len), 1);
+      return out;
+    }
+
+    const OPS = {
+      extraire: { title: "Dépose une vidéo", sub: "Sa bande son est enregistrée en WAV.", go: "♫ Extraire",
+        fields: () => [range("fin", "Fondu d'entrée", 0, 5, 0.1, 0, " s"), range("fout", "Fondu de sortie", 0, 5, 0.1, 0, " s")],
+        run: (b) => Kit.gainFade(b, { fadeIn: v("fin"), fadeOut: v("fout") }) },
+      volume: { title: "Dépose un son", sub: "Plus fort ou plus faible, en décibels.", go: "◐ Appliquer",
+        fields: () => [range("db", "Volume", -24, 24, 0.5, 6, " dB")],
+        run: (b) => Kit.gainFade(b, { gain: 10 ** (v("db") / 20) }),
+        note: (b) => { const p = Kit.peak(b) * 10 ** (v("db") / 20); return p > 1 ? `⚠ saturation : le pic dépasse de ${(20 * Math.log10(p)).toFixed(1)} dB` : ""; } },
+      fondu: { title: "Dépose un son", sub: "Ajoute un fondu doux au début et à la fin.", go: "◢ Appliquer",
+        fields: () => [range("fin", "Fondu d'entrée", 0, 10, 0.1, 2, " s"), range("fout", "Fondu de sortie", 0, 10, 0.1, 2, " s")],
+        run: (b) => Kit.gainFade(b, { fadeIn: v("fin"), fadeOut: v("fout") }) },
+      vitesse: { title: "Dépose un son", sub: "Accélère ou ralentis : la hauteur suit, comme une cassette.", go: "» Appliquer",
+        fields: () => [range("rate", "Vitesse", 0.25, 4, 0.05, 1.25, " ×")],
+        async run(b) {
+          const r = v("rate"), ctx = new OfflineAudioContext(b.numberOfChannels, Math.ceil(b.length / r), b.sampleRate);
+          const src = new AudioBufferSourceNode(ctx, { buffer: b, playbackRate: r });
+          src.connect(ctx.destination);
+          src.start();
+          return ctx.startRendering();
+        } },
+      tempo: { title: "Dépose un son", sub: "Plus rapide ou plus lent, sans changer la hauteur.", go: "⧗ Appliquer",
+        fields: () => [range("tempo", "Tempo", 0.5, 2, 0.05, 1.2, " ×")],
+        run: (b) => soundtouch(b, { tempo: v("tempo") }) },
+      hauteur: { title: "Dépose un son", sub: "Monte ou descends de quelques demi-tons, même durée.", go: "♯ Appliquer",
+        fields: () => [range("semi", "Hauteur", -12, 12, 1, 2, " demi-tons")],
+        run: (b) => soundtouch(b, { semitones: v("semi") }) },
+      inverser: { title: "Dépose un son", sub: "Il sera lu à l'envers.", go: "⇆ Inverser", fields: () => [],
+        run: (b) => { const o = copyBuf(b); for (let c = 0; c < o.numberOfChannels; c++) o.getChannelData(c).reverse(); return o; } },
+      normaliser: { title: "Dépose un son", sub: "Monte (ou baisse) le niveau pour que le pic atteigne la cible.", go: "▲ Normaliser",
+        fields: () => [range("target", "Pic visé", -12, 0, 0.1, -1, " dBFS")],
+        run: (b) => { const p = Kit.peak(b); if (!p) throw new Error("le son est totalement silencieux"); return Kit.gainFade(b, { gain: 10 ** (v("target") / 20) / p }); },
+        note: (b) => `pic actuel : ${(20 * Math.log10(Kit.peak(b) || 1e-9)).toFixed(1)} dBFS` },
+      silences: { title: "Dépose un son", sub: "Coupe les longues pauses et les silences au début et à la fin.", go: "⋯ Retirer",
+        fields: () => [range("thr", "Seuil de silence", -70, -20, 1, -45, " dB"), range("min", "Pause minimale", 0.1, 3, 0.1, 0.5, " s"), range("pad", "Marge gardée", 0, 0.5, 0.05, 0.1, " s")],
+        run: (b) => removeSilences(b, { thr: v("thr"), min: v("min"), pad: v("pad") }) },
+      canaux: { title: "Dépose un son", sub: "Mono, stéréo, inversion ou extraction d'un canal.", go: "⇋ Appliquer",
+        fields: () => [Kit.seg("mode", [["mono", "Mono"], ["stereo", "Stéréo"], ["swap", "G ↔ D"], ["left", "Gauche"], ["right", "Droite"]])],
+        run(b) {
+          const m = Kit.radio("mode"), L = b.getChannelData(0), R = b.getChannelData(Math.min(1, b.numberOfChannels - 1));
+          const mono = Float32Array.from(L, (x, i) => (x + R[i]) / 2);
+          const chans = { mono: [mono], stereo: [mono, mono], swap: [R, L], left: [L], right: [R] }[m];
+          const o = Kit.newBuffer(chans.length, b.length, b.sampleRate);
+          chans.forEach((d, c) => o.copyToChannel(d, c));
+          return o;
+        } },
+      wav: { title: "Dépose un son", sub: "MP3, M4A, Ogg, FLAC ou l'audio d'une vidéo vers WAV.", go: "⇄ Convertir",
+        fields: () => [el("span", { className: "field" }, el("span", {}, "Profondeur")), Kit.seg("bits", [["16", "16 bits"], ["24", "24 bits"], ["32", "32 bits flottants"]]),
+          el("span", { className: "field" }, el("span", {}, "Fréquence")), Kit.seg("rate", [["", "Origine"], ["44100", "44,1 kHz"], ["48000", "48 kHz"]])],
+        decode: (f) => Kit.decodeAudio(f, +Kit.radio("rate") || undefined),
+        run: (b) => b },
+    };
+
+    // Retire les silences : fenêtres de 10 ms sous le seuil, regroupées en pauses ≥ min ; on garde « pad » de chaque côté.
+    function removeSilences(b, { thr, min, pad }) {
+      const win = Math.round(b.sampleRate / 100), lim = 10 ** (thr / 20), n = Math.ceil(b.length / win);
+      const chans = Array.from({ length: b.numberOfChannels }, (_, c) => b.getChannelData(c));
+      const loud = Array.from({ length: n }, (_, w) => {
+        for (const d of chans) for (let i = w * win; i < Math.min(b.length, (w + 1) * win); i++) if (Math.abs(d[i]) > lim) return true;
+        return false;
+      });
+      const keep = [], minW = Math.round(min * 100), padW = Math.round(pad * 100);
+      let w = 0;
+      while (w < n) {
+        let e = w;
+        while (e < n && loud[e] === loud[w]) e++;
+        if (loud[w]) keep.push([w, e]);
+        else if (e - w < Math.max(minW, 2 * padW) && w > 0 && e < n) keep.push([w, e]); // pause courte : on la garde
+        else if (w > 0 || e < n) { // longue pause : on garde la marge côté son
+          if (w > 0) keep.push([w, Math.min(e, w + padW)]);
+          if (e < n) keep.push([Math.max(w, e - padW), e]);
+        }
+        w = e;
+      }
+      if (!keep.length) throw new Error("tout le son est sous le seuil : baisse le seuil");
+      const len = keep.reduce((s, [a, z]) => s + Math.min(b.length, z * win) - a * win, 0);
+      const o = Kit.newBuffer(b.numberOfChannels, len, b.sampleRate);
+      for (let c = 0; c < b.numberOfChannels; c++) {
+        const d = o.getChannelData(c);
+        let at = 0;
+        for (const [a, z] of keep) { const part = chans[c].subarray(a * win, Math.min(b.length, z * win)); d.set(part, at); at += part.length; }
+      }
+      return o;
+    }
+
+    const opName = Kit.param("op") in OPS ? Kit.param("op") : "wav";
+    const op = OPS[opName];
+    $(".dropzone-title").textContent = op.title;
+    $(".dropzone-sub").textContent = op.sub;
+    $("#op-title").textContent = `// ${opName}`;
+    $("#go").textContent = op.go;
+    $("#fields").append(...op.fields());
+    Kit.syncOutputs();
+
+    let file, buf;
+    const showNote = () => buf && op.note && Kit.status(op.note(buf));
+    $("#fields").addEventListener("input", () => { Kit.hideResult(); $("#out").hidden = $("#out-label").hidden = true; showNote(); });
+    $("[data-dropzone]").addEventListener("file", (e) => Kit.run(null, "Décodage…", async () => {
+      file = e.detail;
+      buf = await Kit.decodeAudio(file);
+      const audio = $("#audio");
+      if (audio.src) URL.revokeObjectURL(audio.src);
+      audio.src = URL.createObjectURL(file);
+      audio.hidden = opName === "extraire";
+      $("#filename").textContent = `${file.name} · ${Kit.fmtTime(buf.duration)} · ${buf.numberOfChannels} canal(aux) · ${buf.sampleRate} Hz`;
+      $("#out").hidden = $("#out-label").hidden = true;
+      Kit.showWork($("#work"));
+      Kit.drawWave($("#wave"), buf);
+      showNote();
+    }));
+
+    $("#go").addEventListener("click", () => Kit.run($("#go"), "Traitement…", async () => {
+      const src = op.decode ? await op.decode(file) : copyBuf(buf); // copie : on peut relancer avec d'autres réglages
+      const out = await op.run(src);
+      const bits = +(Kit.radio("bits") ?? 16);
+      const blob = Kit.encodeWav(out, bits);
+      const player = $("#out");
+      if (player.src) URL.revokeObjectURL(player.src);
+      player.src = URL.createObjectURL(blob);
+      player.hidden = $("#out-label").hidden = false;
+      Kit.result(blob, `${Kit.baseName(file)}-${opName}.wav`,
+        `${Kit.fmtTime(out.duration)} · ${out.numberOfChannels} canal(aux) · ${out.sampleRate} Hz · ${bits} bits · avant : ${Kit.fmtSize(file.size)}`);
+    }));
+  </script>
+</body>
+</html>

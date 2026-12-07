@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Découper un PDF — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-accept="application/pdf,.pdf" data-icon="✂"
+        data-title="Dépose un PDF à découper" data-sub="Extrais des pages, découpe par plages, page par page ou toutes les N pages."></section>
+
+      <section id="work" class="split" hidden>
+        <div id="thumbs" class="gallery"></div>
+        <div class="controls">
+          <h2>// découpage</h2>
+          <p id="info" class="status"></p>
+          <div id="mode"></div>
+          <label class="field" data-for="extraire plages"><span>Pages</span><input id="range" type="text" placeholder="ex. 1-3, 5, 8-"></label>
+          <label class="field" data-for="n"><span>Pages par fichier</span><input id="n" type="number" min="1" value="2"></label>
+          <p class="status" id="hint"></p>
+          <div class="btns">
+            <button id="split" class="btn btn-primary" type="button">Découper</button>
+            <button class="btn" type="button" onclick="Kit.pickAgain()">Autre PDF</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $, el } = Kit;
+    $("#mode").replaceWith(Kit.seg("mode", [["extraire", "Extraire"], ["plages", "Plages"], ["chaque", "Chaque page"], ["n", "Toutes les N"]]));
+    const HINTS = {
+      extraire: "Un seul PDF avec les pages choisies.",
+      plages: "Un PDF par plage : « 1-3, 4-6 » donne 2 fichiers (en ZIP).",
+      chaque: "Un PDF par page (en ZIP).",
+      n: "Des PDF de N pages chacun (en ZIP).",
+    };
+    let file, src, job = 0;
+    function sync() {
+      const m = Kit.radio("mode");
+      document.querySelectorAll("[data-for]").forEach((d) => (d.hidden = !d.dataset.for.split(" ").includes(m)));
+      $("#hint").textContent = HINTS[m];
+      Kit.hideResult();
+    }
+    document.querySelector(".controls").addEventListener("input", sync);
+    sync();
+
+    $("[data-dropzone]").addEventListener("file", (e) => Kit.run(null, "Ouverture…", async () => {
+      file = e.detail;
+      src = await Kit.loadPdf(file);
+      Kit.showWork($("#work"));
+      $("#info").textContent = `${file.name} · ${src.getPageCount()} pages`;
+      // Miniatures pour repérer les numéros de page (les 120 premières).
+      const my = ++job;
+      $("#thumbs").replaceChildren();
+      const doc = await Kit.pdfView(file);
+      for (let i = 1; i <= Math.min(doc.numPages, 120) && my === job; i++) {
+        const c = await Kit.renderPage(await doc.getPage(i), 0.3);
+        $("#thumbs").append(el("figure", {}, c, el("figcaption", {}, `page ${i}`)));
+      }
+    }));
+
+    const label = (g) => (g.length === 1 ? `p${g[0] + 1}` : `p${g[0] + 1}-${g.at(-1) + 1}`);
+    $("#split").addEventListener("click", () => Kit.run($("#split"), "Découpage…", async () => {
+      const { PDFDocument } = await Kit.lib("pdflib");
+      const n = src.getPageCount(), all = src.getPageIndices(), m = Kit.radio("mode");
+      if ((m === "extraire" || m === "plages") && !$("#range").value.trim()) throw new Error("indique les pages, par exemple 1-3, 5");
+      const size = Math.max(1, +$("#n").value || 1);
+      const groups = m === "extraire" ? [Kit.ranges($("#range").value, n).flat()]
+        : m === "plages" ? Kit.ranges($("#range").value, n)
+        : m === "chaque" ? all.map((i) => [i])
+        : Array.from({ length: Math.ceil(n / size) }, (_, k) => all.slice(k * size, k * size + size));
+      const outs = [];
+      for (const g of groups) {
+        const d = await PDFDocument.create();
+        (await d.copyPages(src, g)).forEach((p) => d.addPage(p));
+        outs.push({ name: `${Kit.baseName(file)}-${m === "extraire" ? "extrait" : label(g)}.pdf`, data: await d.save() });
+      }
+      if (outs.length === 1) Kit.result(Kit.pdfBlob(outs[0].data), outs[0].name, `${groups[0].length} pages`);
+      else Kit.result(await Kit.makeZip(outs), `${Kit.baseName(file)}-decoupe.zip`, `${outs.length} PDF`);
+    }));
+  </script>
+</body>
+</html>

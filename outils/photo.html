@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Éditeur photo — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-accept="image/*" data-icon="✎"
+        data-title="Dépose une photo à retoucher" data-sub="Recadre, pivote, règle la lumière et les couleurs, puis exporte."></section>
+
+      <section id="work" class="split" hidden>
+        <div class="stage">
+          <div id="wrap" class="crop-wrap"><canvas id="view"></canvas><div id="sel" class="crop-sel" hidden></div></div>
+        </div>
+        <div class="controls">
+          <h2>// cadre</h2>
+          <div class="btns">
+            <button class="btn btn-sm" type="button" data-op="left" aria-label="Pivoter à gauche">⟲ 90°</button>
+            <button class="btn btn-sm" type="button" data-op="right" aria-label="Pivoter à droite">⟳ 90°</button>
+            <button class="btn btn-sm" type="button" data-op="flipH" aria-label="Miroir horizontal">⇋</button>
+            <button class="btn btn-sm" type="button" data-op="flipV" aria-label="Miroir vertical">⇵</button>
+          </div>
+          <div class="btns">
+            <button id="crop" class="btn btn-sm" type="button" aria-pressed="false">⌗ Recadrer</button>
+            <button id="crop-apply" class="btn btn-sm btn-primary" type="button" hidden disabled>Appliquer</button>
+          </div>
+          <h2>// réglages</h2>
+          <label class="field"><span>Luminosité <output></output></span><input type="range" data-f="brightness" min="0" max="200" value="100" data-unit=" %"></label>
+          <label class="field"><span>Contraste <output></output></span><input type="range" data-f="contrast" min="0" max="200" value="100" data-unit=" %"></label>
+          <label class="field"><span>Saturation <output></output></span><input type="range" data-f="saturate" min="0" max="200" value="100" data-unit=" %"></label>
+          <label class="field"><span>Flou <output></output></span><input type="range" data-f="blur" min="0" max="20" value="0" data-unit=" px"></label>
+          <label class="field"><span>Noir et blanc <output></output></span><input type="range" data-f="grayscale" min="0" max="100" value="0" data-unit=" %"></label>
+          <label class="field"><span>Sépia <output></output></span><input type="range" data-f="sepia" min="0" max="100" value="0" data-unit=" %"></label>
+          <h2>// export</h2>
+          <div id="fmt"></div>
+          <label class="field" id="q-field"><span>Qualité <output></output></span><input id="quality" type="range" min="10" max="100" value="90" data-unit=" %"></label>
+          <div class="btns">
+            <button id="export" class="btn btn-primary" type="button">Exporter</button>
+            <button id="reset" class="btn" type="button">Réinitialiser</button>
+            <button class="btn" type="button" onclick="Kit.pickAgain()">Autre image</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $, el } = Kit;
+    const view = $("#view"), wrap = $("#wrap"), sel = $("#sel");
+    const sliders = [...document.querySelectorAll("[data-f]")];
+    let file, original, base;
+
+    // Les réglages sont des filtres canvas appliqués au rendu ; « base » garde l'image cadrée sans filtre.
+    const filter = () => sliders.map((s) => `${s.dataset.f}(${s.value}${s.dataset.f === "blur" ? "px" : "%"})`).join(" ");
+    function render() {
+      view.width = base.width;
+      view.height = base.height;
+      const g = view.getContext("2d");
+      g.filter = filter();
+      g.drawImage(base, 0, 0);
+      Kit.hideResult();
+    }
+    // Redessine base dans un nouveau canvas w × h via draw(g).
+    function transform(w, h, draw) {
+      const c = el("canvas", { width: w, height: h });
+      draw(c.getContext("2d"));
+      base = c;
+      render();
+    }
+    const copy = (src) => transform(src.naturalWidth || src.width, src.naturalHeight || src.height, (g) => g.drawImage(src, 0, 0));
+    const OPS = {
+      right: () => transform(base.height, base.width, (g) => { g.translate(base.height, 0); g.rotate(Math.PI / 2); g.drawImage(base, 0, 0); }),
+      left: () => transform(base.height, base.width, (g) => { g.translate(0, base.width); g.rotate(-Math.PI / 2); g.drawImage(base, 0, 0); }),
+      flipH: () => transform(base.width, base.height, (g) => { g.translate(base.width, 0); g.scale(-1, 1); g.drawImage(base, 0, 0); }),
+      flipV: () => transform(base.width, base.height, (g) => { g.translate(0, base.height); g.scale(1, -1); g.drawImage(base, 0, 0); }),
+    };
+    document.querySelectorAll("[data-op]").forEach((b) => b.addEventListener("click", () => { setCrop(false); OPS[b.dataset.op](); }));
+    sliders.forEach((s) => s.addEventListener("input", render));
+
+    $("[data-dropzone]").addEventListener("file", (e) => Kit.run(null, "Ouverture…", async () => {
+      file = e.detail;
+      original = await Kit.loadImage(file);
+      $("#reset").click();
+      Kit.showWork($("#work"));
+    }));
+    $("#reset").addEventListener("click", () => {
+      sliders.forEach((s) => (s.value = s.defaultValue));
+      Kit.syncOutputs();
+      setCrop(false);
+      copy(original);
+    });
+
+    // Recadrage : glisser sur l'image pour tracer la zone à garder.
+    let cropping = false, drag = null, rect = null;
+    function setCrop(on) {
+      cropping = on;
+      wrap.classList.toggle("is-cropping", on);
+      $("#crop").setAttribute("aria-pressed", on);
+      $("#crop").textContent = on ? "Annuler" : "⌗ Recadrer";
+      $("#crop-apply").hidden = !on;
+      $("#crop-apply").disabled = true;
+      sel.hidden = true;
+      if (on) Kit.status("Trace la zone à garder sur l'image.");
+    }
+    $("#crop").addEventListener("click", () => setCrop(!cropping));
+    const local = (e) => {
+      const r = view.getBoundingClientRect();
+      return { x: Math.min(r.width, Math.max(0, e.clientX - r.left)), y: Math.min(r.height, Math.max(0, e.clientY - r.top)) };
+    };
+    view.addEventListener("pointerdown", (e) => {
+      if (!cropping) return;
+      view.setPointerCapture(e.pointerId);
+      drag = local(e);
+    });
+    view.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      const p = local(e);
+      rect = { x: Math.min(p.x, drag.x), y: Math.min(p.y, drag.y), w: Math.abs(p.x - drag.x), h: Math.abs(p.y - drag.y) };
+      Object.assign(sel.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` });
+      sel.hidden = false;
+      $("#crop-apply").disabled = rect.w < 4 || rect.h < 4;
+    });
+    view.addEventListener("pointerup", () => (drag = null));
+    $("#crop-apply").addEventListener("click", () => {
+      const k = base.width / view.getBoundingClientRect().width;
+      const r = rect;
+      setCrop(false);
+      Kit.status("");
+      transform(Math.round(r.w * k), Math.round(r.h * k), (g) => g.drawImage(base, -r.x * k, -r.y * k));
+    });
+
+    // Export : formats que ce navigateur sait encoder.
+    Kit.imageFormats().then((types) => {
+      $("#fmt").replaceWith(Kit.seg("fmt", types.map((t) => [t, Kit.IMAGE_TYPES[t]])));
+      const sync = () => ($("#q-field").hidden = Kit.radio("fmt") === "image/png");
+      document.querySelectorAll('[name="fmt"]').forEach((r) => r.addEventListener("change", sync));
+      sync();
+    });
+    $("#export").addEventListener("click", () => Kit.run($("#export"), "Export…", async () => {
+      const type = Kit.radio("fmt");
+      let out = view;
+      if (type === "image/jpeg") { // pas de transparence en JPEG : fond blanc
+        out = el("canvas", { width: view.width, height: view.height });
+        const g = out.getContext("2d");
+        g.fillStyle = "#fff";
+        g.fillRect(0, 0, out.width, out.height);
+        g.drawImage(view, 0, 0);
+      }
+      const blob = await Kit.canvasBlob(out, type, $("#quality").value / 100);
+      Kit.result(blob, `${Kit.baseName(file)}-retouche.${Kit.extOf(type)}`, `${view.width} × ${view.height} px · avant : ${Kit.fmtSize(file.size)}`);
+    }));
+  </script>
+</body>
+</html>

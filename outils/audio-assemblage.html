@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Assembler des sons — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-multiple data-accept="audio/*,video/*,.mp3,.m4a,.ogg,.opus,.flac,.wav,.aac,.mkv" data-icon="⊕"
+        data-title="Dépose les sons à assembler" data-sub="Range-les dans l'ordre, ajoute des blancs ou des fondus enchaînés."></section>
+
+      <section id="work" class="split" hidden>
+        <div class="work">
+          <ul id="list" class="file-list"></ul>
+          <audio id="out" controls hidden></audio>
+        </div>
+        <div class="controls">
+          <h2>// enchaînement</h2>
+          <div id="mode"></div>
+          <label class="field"><span>Durée <output></output></span><input id="dur" type="range" min="0" max="5" step="0.1" value="0.5" data-unit=" s"></label>
+          <div class="btns">
+            <button id="go" class="btn btn-primary" type="button">Assembler</button>
+            <button class="btn" type="button" onclick="Kit.pickAgain()">Ajouter des sons</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $ } = Kit;
+    $("#mode").replaceWith(Kit.seg("mode", [["gap", "Blanc entre les sons"], ["xfade", "Fondu enchaîné"]]));
+    const files = [];
+    const list = Kit.fileList($("#list"), files, { onchange: () => { Kit.hideResult(); if (!files.length) location.reload(); } });
+    $("[data-dropzone]").addEventListener("files", (e) => {
+      files.push(...e.detail);
+      list.render();
+      Kit.showWork($("#work"));
+    });
+    document.querySelector(".controls").addEventListener("input", Kit.hideResult);
+
+    $("#go").addEventListener("click", () => Kit.run($("#go"), "Décodage…", async () => {
+      // Tout est décodé à la fréquence du premier son.
+      const bufs = [];
+      for (const [i, f] of files.entries()) {
+        Kit.status(`Décodage ${i + 1} / ${files.length}…`);
+        try { bufs.push(await Kit.decodeAudio(f, bufs[0]?.sampleRate)); }
+        catch { throw new Error(`impossible de lire ${f.name}`); }
+      }
+      const rate = bufs[0].sampleRate, ch = Math.max(...bufs.map((b) => b.numberOfChannels));
+      const xfade = Kit.radio("mode") === "xfade", d = Math.round(+$("#dur").value * rate);
+      // Position de départ de chaque son (un fondu enchaîné ne dépasse pas la moitié du son le plus court des deux).
+      const starts = [];
+      let at = 0;
+      bufs.forEach((b, i) => {
+        if (i) at += xfade ? -Math.min(d, Math.floor(b.length / 2), Math.floor(bufs[i - 1].length / 2)) : d;
+        starts.push(at);
+        at += b.length;
+      });
+      const out = Kit.newBuffer(ch, at, rate);
+      bufs.forEach((b, i) => {
+        const s = starts[i];
+        const fin = i && xfade ? starts[i - 1] + bufs[i - 1].length - s : 0;                 // recouvrement avec le précédent
+        const fout = i < bufs.length - 1 && xfade ? s + b.length - starts[i + 1] : 0;       // recouvrement avec le suivant
+        for (let c = 0; c < ch; c++) {
+          const src = b.getChannelData(Math.min(c, b.numberOfChannels - 1)), dst = out.getChannelData(c);
+          for (let j = 0; j < b.length; j++) {
+            let g = 1;
+            if (j < fin) g *= j / fin;
+            if (b.length - j < fout) g *= (b.length - j) / fout;
+            dst[s + j] += src[j] * g;
+          }
+        }
+      });
+      const blob = Kit.encodeWav(out);
+      const player = $("#out");
+      if (player.src) URL.revokeObjectURL(player.src);
+      player.src = URL.createObjectURL(blob);
+      player.hidden = false;
+      Kit.result(blob, "assemblage.wav", `${bufs.length} sons · ${Kit.fmtTime(out.duration)} · ${rate} Hz`);
+    }));
+  </script>
+</body>
+</html>

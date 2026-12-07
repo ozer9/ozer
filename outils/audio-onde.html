@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Forme d'onde — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-accept="audio/*,video/*,.mp3,.m4a,.ogg,.opus,.flac,.wav,.aac,.mkv" data-icon="∿"
+        data-title="Dépose un son" data-sub="Crée une image PNG de sa forme d'onde, aux couleurs voulues."></section>
+
+      <section id="work" class="split" hidden>
+        <div class="stage"><canvas id="out" style="width: 100%; height: auto"></canvas></div>
+        <div class="controls">
+          <h2>// image</h2>
+          <div id="style"></div>
+          <div class="color-row"><input id="color" type="color" value="#5ee6a8" aria-label="Couleur de l'onde"> onde
+            <input id="bg" type="color" value="#0d1311" aria-label="Couleur du fond"> fond</div>
+          <label class="check"><input id="transparent" type="checkbox"> Fond transparent</label>
+          <label class="field"><span>Largeur <output></output></span><input id="w" type="range" min="400" max="4000" step="100" value="1600" data-unit=" px"></label>
+          <label class="field"><span>Hauteur <output></output></span><input id="h" type="range" min="80" max="1200" step="20" value="300" data-unit=" px"></label>
+          <div class="btns">
+            <button id="save" class="btn btn-primary" type="button">Créer le PNG</button>
+            <button class="btn" type="button" onclick="Kit.pickAgain()">Autre son</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $ } = Kit;
+    $("#style").replaceWith(Kit.seg("style", [["wave", "Onde"], ["bars", "Barres"]]));
+    let file, buf;
+
+    function render() {
+      const c = $("#out"), w = +$("#w").value, h = +$("#h").value;
+      const background = $("#transparent").checked ? null : $("#bg").value, color = $("#color").value;
+      if (Kit.radio("style") === "wave") return Kit.drawWave(c, buf, { color, background, width: w, height: h });
+      // Barres arrondies symétriques (style lecteur de podcast).
+      c.width = w; c.height = h;
+      const g = c.getContext("2d");
+      if (background) { g.fillStyle = background; g.fillRect(0, 0, w, h); } else g.clearRect(0, 0, w, h);
+      g.fillStyle = color;
+      const bar = Math.max(2, Math.round(w / 160)), step = bar * 2, n = Math.floor(w / step), per = buf.length / n;
+      const chans = Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i));
+      const peaks = Array.from({ length: n }, (_, i) => {
+        let p = 0;
+        for (const d of chans) for (let j = Math.floor(i * per); j < (i + 1) * per; j++) p = Math.max(p, Math.abs(d[j]));
+        return p;
+      });
+      const max = Math.max(...peaks) || 1;
+      peaks.forEach((p, i) => {
+        const bh = Math.max(bar, (p / max) * h * 0.95);
+        g.beginPath();
+        g.roundRect(i * step + bar / 2, (h - bh) / 2, bar, bh, bar / 2);
+        g.fill();
+      });
+    }
+    document.querySelector(".controls").addEventListener("input", () => { if (buf) { render(); Kit.hideResult(); } });
+
+    $("[data-dropzone]").addEventListener("file", (e) => Kit.run(null, "Décodage…", async () => {
+      file = e.detail;
+      buf = await Kit.decodeAudio(file);
+      Kit.showWork($("#work"));
+      render();
+    }));
+    $("#save").addEventListener("click", () => Kit.run($("#save"), "Export…", async () => {
+      render();
+      Kit.result(await Kit.canvasBlob($("#out")), `${Kit.baseName(file)}-onde.png`, `${$("#out").width} × ${$("#out").height} px`);
+    }));
+  </script>
+</body>
+</html>

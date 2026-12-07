@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Accueil — ozer</title>
+  <meta name="description" content="ozer : mes outils pratiques et mes skins osu!.">
+  <link rel="icon" href="assets/img/favicon.png">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<!-- data-root : chemin vers la racine du site depuis cette page -->
+<body data-root="">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <h1 class="sr-only">ozer</h1>
+      <div class="row">
+        <a class="btn btn-primary" href="outils/depot.html">⇪ Déposer un fichier</a>
+        <button class="btn" type="button" data-open-search>Chercher un outil <kbd>Ctrl</kbd><kbd>K</kbd></button>
+      </div>
+
+      <!-- Toutes les catégories et leurs outils, générées depuis assets/js/tools.js -->
+      <div data-tool-list="all"></div>
+    </main>
+  </div>
+
+  <script src="assets/js/tools.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>

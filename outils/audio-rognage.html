@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rognage audio — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-accept="audio/*,video/*,.mp3,.m4a,.ogg,.opus,.flac,.wav,.aac,.mkv" data-icon="✂"
+        data-title="Dépose un son à rogner" data-sub="Glisse les poignées sur la forme d'onde, rogne, télécharge en WAV."></section>
+
+      <section id="work" class="trim" hidden>
+        <p id="filename" class="trim-name"></p>
+        <audio id="audio"></audio>
+        <div class="split">
+          <div class="row trim-actions">
+            <button id="play" class="btn" type="button">▶ Écouter le passage</button>
+            <button id="go" class="btn btn-primary" type="button">✂ Rogner</button>
+            <button class="btn" type="button" onclick="Kit.pickAgain()">Autre son</button>
+          </div>
+          <div class="controls">
+            <label class="field"><span>Fondu d'entrée <output></output></span><input id="fin" type="range" min="0" max="5" step="0.1" value="0" data-unit=" s"></label>
+            <label class="field"><span>Fondu de sortie <output></output></span><input id="fout" type="range" min="0" max="5" step="0.1" value="0" data-unit=" s"></label>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $ } = Kit;
+    const audio = $("#audio");
+    const tl = Kit.timeline(audio, { thumbs: false });
+    audio.after(tl.root);
+    tl.onchange = Kit.hideResult;
+    $("#play").addEventListener("click", () => (audio.paused ? tl.playRange() : audio.pause()));
+    let file, buf;
+    $("[data-dropzone]").addEventListener("file", (e) => Kit.run(null, "Décodage…", async () => {
+      file = e.detail;
+      buf = await Kit.decodeAudio(file);
+      if (audio.src) URL.revokeObjectURL(audio.src);
+      audio.src = URL.createObjectURL(file);
+      $("#filename").textContent = file.name;
+      Kit.showWork($("#work"));
+      Kit.drawWave(tl.canvas, buf);
+    }));
+    document.querySelector(".controls").addEventListener("input", Kit.hideResult);
+    $("#go").addEventListener("click", () => Kit.run($("#go"), "Rognage…", async () => {
+      const out = Kit.gainFade(Kit.slice(buf, tl.start, tl.end), { fadeIn: +$("#fin").value, fadeOut: +$("#fout").value });
+      Kit.result(Kit.encodeWav(out), `${Kit.baseName(file)}-rogne.wav`, `${Kit.fmtTime(out.duration)} · WAV 16 bits`);
+    }));
+  </script>
+</body>
+</html>

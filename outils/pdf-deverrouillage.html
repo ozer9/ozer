@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Déverrouiller un PDF — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-accept="application/pdf,.pdf" data-icon="⚿"
+        data-title="Dépose un PDF protégé" data-sub="Enregistre une copie sans mot de passe ni restriction (impression, copie…)."></section>
+
+      <section id="work" class="split" hidden>
+        <div class="stage"><p id="info" class="status"></p></div>
+        <div class="controls">
+          <h2>// déverrouillage</h2>
+          <label class="field"><span>Mot de passe d'ouverture</span>
+            <input id="pass" type="password" autocomplete="off" placeholder="vide si le PDF s'ouvre sans"></label>
+          <p class="status">Il faut connaître le mot de passe s'il y en a un : l'outil ne le devine pas. Il ne quitte pas ton appareil.</p>
+          <div class="btns">
+            <button id="unlock" class="btn btn-primary" type="button">Déverrouiller</button>
+            <button class="btn" type="button" onclick="Kit.pickAgain()">Autre PDF</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $ } = Kit;
+    let file;
+    $("[data-dropzone]").addEventListener("file", (e) => {
+      file = e.detail;
+      $("#pass").value = "";
+      $("#info").textContent = `${file.name} · ${Kit.fmtSize(file.size)}`;
+      Kit.showWork($("#work"));
+    });
+    $("#pass").addEventListener("keydown", (e) => e.key === "Enter" && $("#unlock").click());
+
+    // qpdf (WebAssembly) retire le chiffrement ; code de sortie 2 = erreur (souvent le mot de passe).
+    $("#unlock").addEventListener("click", () => Kit.run($("#unlock"), "Chargement de qpdf…", async () => {
+      const q = await Kit.qpdf();
+      q.FS.writeFile("/in.pdf", new Uint8Array(await file.arrayBuffer()));
+      const pass = $("#pass").value;
+      const code = q.callMain(["--decrypt", ...(pass ? [`--password=${pass}`] : []), "/in.pdf", "/out.pdf"]);
+      if (code === 2) throw new Error(pass ? "mot de passe incorrect (ou PDF abîmé)" : "ce PDF demande un mot de passe pour s'ouvrir");
+      const { PDFDocument } = await Kit.lib("pdflib");
+      const wasLocked = await PDFDocument.load(await file.arrayBuffer()).then(() => false, (e) => /encrypted/i.test(e.message));
+      Kit.result(Kit.pdfBlob(q.FS.readFile("/out.pdf")), `${Kit.baseName(file)}-deverrouille.pdf`,
+        wasLocked ? "protection retirée" : "ce PDF n'était pas protégé");
+    }));
+  </script>
+</body>
+</html>

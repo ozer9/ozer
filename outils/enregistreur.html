@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Enregistreur — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <header class="page-head">
+        <p class="eyebrow" id="eyebrow"></p>
+        <h1 class="display" id="title"></h1>
+        <p id="lead"></p>
+      </header>
+
+      <section class="split">
+        <div class="stage">
+          <video id="live" muted playsinline hidden></video>
+          <canvas id="meter" class="wave" hidden></canvas>
+          <video id="replay" controls playsinline hidden></video>
+          <audio id="replay-audio" controls hidden></audio>
+          <p id="idle" class="status">L'aperçu apparaîtra ici.</p>
+        </div>
+        <div class="controls">
+          <h2>// options</h2>
+          <div id="fields" class="work"></div>
+          <p id="timer" class="display rec-timer">00:00.0</p>
+          <div class="btns">
+            <button id="start" class="btn btn-primary" type="button">● Démarrer</button>
+            <button id="pause" class="btn" type="button" disabled>❚❚ Pause</button>
+            <button id="stop" class="btn" type="button" disabled>■ Arrêter</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $, el } = Kit;
+    const check = (id, label, checked) => el("label", { className: "check" }, el("input", { id, type: "checkbox", checked }), ` ${label}`);
+    const md = navigator.mediaDevices;
+
+    // Mélange l'audio de plusieurs flux (écran + micro) en une seule piste.
+    function mix(main, extra) {
+      if (!extra) return main;
+      const ctx = Kit.audioCtx(), dest = ctx.createMediaStreamDestination();
+      for (const s of [main, extra]) if (s.getAudioTracks().length) ctx.createMediaStreamSource(s).connect(dest);
+      return new MediaStream([...main.getVideoTracks(), ...dest.stream.getAudioTracks()]);
+    }
+    const SRC = {
+      ecran: { lead: "Filme un écran, une fenêtre ou un onglet : le navigateur te demandera quoi partager.", video: true,
+        fields: () => [check("sys", "Son du système ou de l'onglet", true), check("mic", "Ajouter le micro", false)],
+        async open() {
+          const screen = await md.getDisplayMedia({ video: { frameRate: 30 }, audio: $("#sys").checked });
+          const mic = $("#mic").checked ? await md.getUserMedia({ audio: true }).catch(() => null) : null;
+          return { stream: mix(screen, mic), tracks: [...screen.getTracks(), ...(mic?.getTracks() ?? [])] };
+        } },
+      webcam: { lead: "Filme avec ta caméra et ton micro.", video: true,
+        fields: () => [el("span", { className: "field" }, el("span", {}, "Qualité")), Kit.seg("res", [["480", "480p"], ["720", "720p"], ["1080", "1080p"]], "720"), check("mic", "Micro", true)],
+        async open() {
+          const s = await md.getUserMedia({ video: { height: { ideal: +Kit.radio("res") } }, audio: $("#mic").checked });
+          return { stream: s, tracks: s.getTracks() };
+        } },
+      micro: { lead: "Enregistre ta voix ou n'importe quel son.", video: false,
+        fields: () => [el("span", { className: "field" }, el("span", {}, "Format")), Kit.seg("fmt", [["webm", "WebM (léger)"], ["wav", "WAV (sans perte)"]]),
+          check("clean", "Réduction de bruit et d'écho", true)],
+        async open() {
+          const on = $("#clean").checked;
+          const s = await md.getUserMedia({ audio: { echoCancellation: on, noiseSuppression: on, autoGainControl: on } });
+          return { stream: s, tracks: s.getTracks() };
+        } },
+    };
+    const srcName = Kit.param("src") in SRC ? Kit.param("src") : "micro";
+    const src = SRC[srcName];
+    $("#eyebrow").textContent = "// enregistrement";
+    $("#title").textContent = window.CURRENT_TOOL?.name ?? "Enregistreur";
+    $("#lead").textContent = src.lead;
+    $("#fields").append(...src.fields());
+
+    let rec, tracks = [], chunks = [], elapsed = 0, since = 0, raf;
+    const now = () => elapsed + (since ? performance.now() - since : 0);
+    function tick() {
+      $("#timer").textContent = Kit.fmtTime(now() / 1000);
+      if (analyser) drawMeter();
+      raf = requestAnimationFrame(tick);
+    }
+    // Vumètre du micro.
+    let analyser, levels;
+    function drawMeter() {
+      analyser.getFloatTimeDomainData(levels);
+      const c = $("#meter"), g = c.getContext("2d"), w = (c.width = c.clientWidth), h = (c.height = c.clientHeight);
+      g.clearRect(0, 0, w, h);
+      g.strokeStyle = "#5ee6a8";
+      g.lineWidth = 2;
+      g.beginPath();
+      levels.forEach((v, i) => g.lineTo((i / levels.length) * w, h / 2 - v * h * 0.9));
+      g.stroke();
+    }
+    const types = src.video ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"]
+      : ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"];
+    const mime = window.MediaRecorder ? types.find((t) => MediaRecorder.isTypeSupported(t)) ?? "" : null;
+    const setState = (recording) => {
+      $("#start").disabled = recording;
+      $("#pause").disabled = $("#stop").disabled = !recording;
+      $("#fields").querySelectorAll("input").forEach((i) => (i.disabled = recording));
+    };
+
+    $("#start").addEventListener("click", () => Kit.run(null, "Autorisation…", async () => {
+      if (mime === null || !md) throw new Error("ton navigateur ne sait pas enregistrer (MediaRecorder absent)");
+      let opened;
+      try { opened = await src.open(); }
+      catch (e) { throw new Error(e.name === "NotAllowedError" ? "accès refusé : autorise la caméra, le micro ou le partage d'écran" : e.message); }
+      tracks = opened.tracks;
+      const stream = opened.stream;
+      Kit.hideResult();
+      for (const m of ["#replay", "#replay-audio", "#idle"]) $(m).hidden = true;
+      if (src.video) { $("#live").srcObject = stream; $("#live").hidden = false; $("#live").play(); }
+      else {
+        analyser = Kit.audioCtx().createAnalyser();
+        levels = new Float32Array(analyser.fftSize);
+        Kit.audioCtx().createMediaStreamSource(stream).connect(analyser);
+        $("#meter").hidden = false;
+      }
+      stream.getVideoTracks()[0]?.addEventListener("ended", () => rec?.state !== "inactive" && $("#stop").click()); // « Arrêter le partage »
+      chunks = [];
+      rec = new MediaRecorder(stream, mime ? { mimeType: mime } : {});
+      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      rec.onstop = finish;
+      rec.start(1000);
+      elapsed = 0;
+      since = performance.now();
+      tick();
+      setState(true);
+      Kit.status("Enregistrement en cours…");
+    }));
+    $("#pause").addEventListener("click", () => {
+      if (rec.state === "recording") { rec.pause(); elapsed = now(); since = 0; $("#pause").textContent = "▶ Reprendre"; Kit.status("En pause."); }
+      else { rec.resume(); since = performance.now(); $("#pause").textContent = "❚❚ Pause"; Kit.status("Enregistrement en cours…"); }
+    });
+    $("#stop").addEventListener("click", () => rec?.state !== "inactive" && rec.stop());
+
+    async function finish() {
+      cancelAnimationFrame(raf);
+      elapsed = now(); since = 0;
+      $("#timer").textContent = Kit.fmtTime(elapsed / 1000);
+      tracks.forEach((t) => t.stop());
+      $("#live").srcObject = null;
+      $("#live").hidden = $("#meter").hidden = true;
+      analyser = null;
+      setState(false);
+      $("#pause").textContent = "❚❚ Pause";
+      await Kit.run(null, "Préparation du fichier…", async () => {
+        const type = (rec.mimeType || mime || "video/webm").split(";")[0];
+        let blob = new Blob(chunks, { type }), ext = type.includes("mp4") ? "mp4" : type.includes("ogg") ? "ogg" : "webm";
+        if (!src.video && Kit.radio("fmt") === "wav") { blob = Kit.encodeWav(await Kit.decodeAudio(blob)); ext = "wav"; }
+        else if (ext === "webm") {
+          // Les WebM de MediaRecorder n'ont pas de durée : un remuxage (sans réencodage) les rend lisibles partout.
+          blob = await Kit.convert(blob, {}, "webm").then((r) => new Blob([r.blob], { type }), () => blob);
+        }
+        const player = src.video ? $("#replay") : $("#replay-audio");
+        if (player.src) URL.revokeObjectURL(player.src);
+        player.src = URL.createObjectURL(blob);
+        player.hidden = false;
+        const stamp = new Date().toLocaleString("sv").replace(/[ :]/g, "-");
+        Kit.result(blob, `${srcName}-${stamp}.${ext}`, `${Kit.fmtTime(elapsed / 1000)} · ${ext.toUpperCase()}`);
+      });
+    }
+  </script>
+</body>
+</html>

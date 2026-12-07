@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Planche de miniatures — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-accept="video/*,.mkv,.mov" data-icon="▤"
+        data-title="Dépose une vidéo" data-sub="Une seule image avec des miniatures régulièrement espacées et leur minutage."></section>
+
+      <section id="work" class="split" hidden>
+        <div class="stage"><canvas id="sheet"></canvas></div>
+        <div class="controls">
+          <h2>// planche</h2>
+          <label class="field"><span>Colonnes <output></output></span><input id="cols" type="range" min="1" max="8" value="4"></label>
+          <label class="field"><span>Lignes <output></output></span><input id="rows" type="range" min="1" max="12" value="4"></label>
+          <label class="field"><span>Largeur d'une miniature <output></output></span><input id="tile" type="range" min="120" max="640" step="20" value="320" data-unit=" px"></label>
+          <label class="check"><input id="stamp" type="checkbox" checked> Minutage sur chaque image</label>
+          <label class="check"><input id="header" type="checkbox" checked> En-tête (nom, durée, taille)</label>
+          <div id="fmt"></div>
+          <div class="btns">
+            <button id="make" class="btn btn-primary" type="button">Créer la planche</button>
+            <button class="btn" type="button" onclick="Kit.pickAgain()">Autre vidéo</button>
+          </div>
+          <progress id="progress" max="1" value="0" hidden></progress>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $, el } = Kit;
+    $("#fmt").replaceWith(Kit.seg("fmt", [["image/jpeg", "JPEG"], ["image/png", "PNG"]]));
+    const video = el("video", { muted: true, preload: "auto", playsInline: true });
+    let file;
+    $("[data-dropzone]").addEventListener("file", (e) => {
+      file = e.detail;
+      if (video.src) URL.revokeObjectURL(video.src);
+      video.src = URL.createObjectURL(file);
+      Kit.showWork($("#work"));
+      Kit.once(video, "loadedmetadata").then(() => $("#make").click(), () => Kit.status("Vidéo illisible par ce navigateur.", true));
+    });
+
+    $("#make").addEventListener("click", () => Kit.run($("#make"), "Création…", async () => {
+      if (video.readyState < 1) await Kit.once(video, "loadedmetadata");
+      const cols = +$("#cols").value, rows = +$("#rows").value, n = cols * rows;
+      const tw = +$("#tile").value, th = Math.round((tw * video.videoHeight) / video.videoWidth);
+      const gap = 6, head = $("#header").checked ? 56 : 0;
+      const c = $("#sheet");
+      c.width = cols * tw + (cols + 1) * gap;
+      c.height = head + rows * th + (rows + 1) * gap;
+      const g = c.getContext("2d");
+      g.fillStyle = "#0d1311";
+      g.fillRect(0, 0, c.width, c.height);
+      if (head) {
+        g.fillStyle = "#e6f2ec";
+        g.font = "600 18px system-ui, sans-serif";
+        g.fillText(file.name, gap + 4, 24, c.width - 2 * gap);
+        g.fillStyle = "#8ea69a";
+        g.font = "14px ui-monospace, monospace";
+        g.fillText(`${Kit.fmtTime(video.duration)} · ${video.videoWidth} × ${video.videoHeight} px · ${Kit.fmtSize(file.size)}`, gap + 4, 46);
+      }
+      const bar = $("#progress");
+      bar.hidden = false;
+      try {
+        for (let i = 0; i < n; i++) {
+          const t = ((i + 0.5) * video.duration) / n;
+          await Kit.seek(video, t);
+          const x = gap + (i % cols) * (tw + gap), y = head + gap + Math.floor(i / cols) * (th + gap);
+          g.drawImage(video, x, y, tw, th);
+          if ($("#stamp").checked) {
+            const label = Kit.fmtTime(t), fs = Math.max(11, Math.round(tw / 18));
+            g.font = `${fs}px ui-monospace, monospace`;
+            const w = g.measureText(label).width + 10;
+            g.fillStyle = "rgba(0, 0, 0, 0.65)";
+            g.fillRect(x + tw - w - 4, y + th - fs - 10, w, fs + 6);
+            g.fillStyle = "#fff";
+            g.fillText(label, x + tw - w + 1, y + th - 8);
+          }
+          bar.value = (i + 1) / n;
+        }
+      } finally { bar.hidden = true; }
+      const type = Kit.radio("fmt");
+      Kit.result(await Kit.canvasBlob(c, type, 0.9), `${Kit.baseName(file)}-planche.${Kit.extOf(type)}`, `${n} miniatures · ${c.width} × ${c.height} px`);
+    }));
+    document.querySelector(".controls").addEventListener("change", Kit.hideResult);
+  </script>
+</body>
+</html>

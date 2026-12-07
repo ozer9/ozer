@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rognage vidéo — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-accept="video/*" data-icon="✂"
+        data-title="Dépose une vidéo à rogner" data-sub="Glisse les extrémités pour garder le bon passage, rogne, puis télécharge le MP4."></section>
+      <p id="status" class="status" role="status"></p>
+
+      <section id="work" class="trim" hidden>
+        <p id="filename" class="trim-name"></p>
+        <video id="video" class="trim-video" playsinline></video>
+        <div class="row trim-actions">
+          <button id="play" class="btn" type="button">▶ Voir le passage</button>
+          <button id="export" class="btn btn-primary" type="button">✂ Rogner</button>
+          <button class="btn" type="button" onclick="Kit.pickAgain()">Autre vidéo</button>
+        </div>
+        <progress id="progress" max="1" value="0" hidden></progress>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $, el } = Kit;
+    const video = $("#video"), progress = $("#progress");
+    const tl = Kit.timeline(video);
+    video.after(tl.root);
+    tl.onchange = Kit.hideResult; // le passage a changé : l'ancien résultat n'est plus valable
+    video.addEventListener("click", () => (video.paused ? video.play() : video.pause()));
+    $("#play").addEventListener("click", () => tl.playRange());
+
+    let file = null;
+    $("[data-dropzone]").addEventListener("file", (e) => {
+      file = e.detail;
+      if (video.src) URL.revokeObjectURL(video.src);
+      video.src = URL.createObjectURL(file);
+      $("#filename").textContent = file.name;
+      Kit.showWork($("#work"));
+    });
+
+    // Rognage avec Mediabunny (WebCodecs) : fixer un début force un réencodage, rapide grâce au matériel.
+    $("#export").addEventListener("click", () => {
+      if (!("VideoEncoder" in window)) return Kit.status("Ton navigateur ne gère pas WebCodecs : utilise un Chrome, Edge, Firefox ou Safari récent.", true);
+      Kit.hideResult();
+      Kit.run($("#export"), "Chargement de l'outil de rognage…", async () => {
+        const { Input, Output, Conversion, ALL_FORMATS, BlobSource, BufferTarget, Mp4OutputFormat } = await Kit.lib("mediabunny");
+        const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() });
+        const conversion = await Conversion.init({
+          input: new Input({ formats: ALL_FORMATS, source: new BlobSource(file) }),
+          output,
+          trim: { start: tl.start, end: tl.end },
+        });
+        if (!conversion.isValid) throw new Error("format ou codec non pris en charge par ce navigateur");
+        progress.hidden = false;
+        conversion.onProgress = (p) => { progress.value = p; Kit.status(`Rognage… ${Math.round(p * 100)} %`); };
+        try { await conversion.execute(); } finally { progress.hidden = true; }
+        const dropped = conversion.discardedTracks.length ? `${conversion.discardedTracks.length} piste(s) ignorée(s)` : "";
+        Kit.result(new Blob([output.target.buffer], { type: "video/mp4" }), `${Kit.baseName(file)}-rogne.mp4`,
+          [Kit.fmtTime(tl.end - tl.start), `avant : ${Kit.fmtSize(file.size)}`, dropped].filter(Boolean).join(" · "));
+      });
+    });
+  </script>
+</body>
+</html>

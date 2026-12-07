@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inspecteur audio — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-accept="audio/*,video/*,.mp3,.m4a,.ogg,.opus,.flac,.wav,.aac,.mkv" data-icon="ⓘ"
+        data-title="Dépose un son" data-sub="Format, durée, fréquence, canaux, débit, tags et forme d'onde."></section>
+
+      <section id="work" class="work" hidden>
+        <canvas id="wave" class="wave"></canvas>
+        <audio id="audio" controls></audio>
+        <div class="controls">
+          <h2>// fiche technique</h2>
+          <div id="info"></div>
+          <div class="btns"><button class="btn" type="button" onclick="Kit.pickAgain()">Autre son</button></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $ } = Kit;
+    $("[data-dropzone]").addEventListener("file", (e) => Kit.run(null, "Analyse…", async () => {
+      const file = e.detail, audio = $("#audio");
+      const rows = await Kit.mediaInfo(file);
+      if (audio.src) URL.revokeObjectURL(audio.src);
+      audio.src = URL.createObjectURL(file);
+      $("#info").replaceChildren(Kit.infoTable(rows));
+      Kit.showWork($("#work"));
+      try {
+        const buf = await Kit.decodeAudio(file);
+        Kit.drawWave($("#wave"), buf);
+        const db = 20 * Math.log10(Kit.peak(buf) || 1e-9);
+        $("#info tbody").append(Kit.el("tr", {}, Kit.el("th", {}, "Pic"), Kit.el("td", {}, `${db.toFixed(1)} dBFS`)));
+      } catch {
+        $("#wave").hidden = true; // format non décodable : la fiche reste utile
+      }
+    }));
+  </script>
+</body>
+</html>

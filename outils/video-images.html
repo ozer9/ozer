@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Extracteur d'images vidéo — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-accept="video/*,.mkv,.mov" data-icon="▦"
+        data-title="Dépose une vidéo" data-sub="Enregistre l'image affichée, ou une image toutes les N secondes."></section>
+
+      <section id="work" class="work" hidden>
+        <div class="split">
+          <div class="stage"><video id="video" controls playsinline></video></div>
+          <div class="controls">
+            <h2>// capture</h2>
+            <div id="fmt"></div>
+            <button id="shot" class="btn btn-primary" type="button">📷 Image affichée</button>
+            <label class="field"><span>Une image toutes les</span><input id="every" type="number" min="0.1" step="0.1" value="1" aria-label="Intervalle en secondes"></label>
+            <button id="series" class="btn" type="button">Extraire la série</button>
+            <div class="btns">
+              <button id="zip" class="btn" type="button" disabled>Tout en ZIP</button>
+              <button class="btn" type="button" onclick="Kit.pickAgain()">Autre vidéo</button>
+            </div>
+            <progress id="progress" max="1" value="0" hidden></progress>
+          </div>
+        </div>
+        <div id="gallery" class="gallery"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $, el } = Kit;
+    $("#fmt").replaceWith(Kit.seg("fmt", [["image/png", "PNG"], ["image/jpeg", "JPEG"]]));
+    const video = $("#video"), shots = [];
+    let file;
+    const MAX = 300;
+
+    $("[data-dropzone]").addEventListener("file", (e) => {
+      file = e.detail;
+      if (video.src) URL.revokeObjectURL(video.src);
+      video.src = URL.createObjectURL(file);
+      shots.length = 0;
+      $("#gallery").replaceChildren();
+      $("#zip").disabled = true;
+      Kit.showWork($("#work"));
+    });
+
+    // Ajoute l'image affichée à la galerie (clic sur une miniature = téléchargement).
+    async function grab() {
+      const c = el("canvas", { width: video.videoWidth, height: video.videoHeight });
+      c.getContext("2d").drawImage(video, 0, 0);
+      const type = Kit.radio("fmt");
+      const t = video.currentTime;
+      const blob = await Kit.canvasBlob(c, type, 0.92);
+      const name = `${Kit.baseName(file)}-${Kit.fmtTime(t).replace(/[:.]/g, "-")}.${Kit.extOf(type)}`;
+      shots.push({ name, data: blob });
+      const img = el("img", { src: URL.createObjectURL(blob), alt: `Image à ${Kit.fmtTime(t)}` });
+      $("#gallery").append(el("figure", { title: "Cliquer pour télécharger", style: "cursor: pointer", onclick: () => Kit.download(blob, name) },
+        img, el("figcaption", {}, `${Kit.fmtTime(t)} · ${Kit.fmtSize(blob.size)}`)));
+      $("#zip").disabled = false;
+    }
+    $("#shot").addEventListener("click", () => Kit.run($("#shot"), "Capture…", async () => { video.pause(); await grab(); Kit.status(`${shots.length} image(s)`); }));
+
+    $("#series").addEventListener("click", () => Kit.run($("#series"), "Extraction…", async () => {
+      const step = Math.max(0.1, +$("#every").value || 1);
+      const times = [];
+      for (let t = 0; t < video.duration && times.length < MAX; t += step) times.push(t);
+      video.pause();
+      const bar = $("#progress");
+      bar.hidden = false;
+      try {
+        for (const [i, t] of times.entries()) {
+          await Kit.seek(video, t);
+          await grab();
+          bar.value = (i + 1) / times.length;
+          Kit.status(`Image ${i + 1} / ${times.length}…`);
+        }
+      } finally { bar.hidden = true; }
+      Kit.status(`${shots.length} image(s)${times.length === MAX ? ` (limite de ${MAX} atteinte : augmente l'intervalle)` : ""}`);
+    }));
+
+    $("#zip").addEventListener("click", () => Kit.run($("#zip"), "Création du ZIP…", async () => {
+      Kit.result(await Kit.makeZip(shots), `${Kit.baseName(file)}-images.zip`, `${shots.length} images`);
+    }));
+  </script>
+</body>
+</html>

@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Générateur de QR code — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <header class="page-head">
+        <p class="eyebrow">// utilitaire</p>
+        <h1 class="display">QR code</h1>
+      </header>
+
+      <section class="split">
+        <div class="stage">
+          <div class="qr-card"><canvas id="qr" width="400" height="400"></canvas><p id="payload"></p></div>
+        </div>
+        <div class="controls">
+          <h2>// contenu</h2>
+          <div id="type"></div>
+          <label class="field" data-for="lien"><span>Adresse</span><input id="url" type="url" value="https://" placeholder="https://exemple.fr"></label>
+          <label class="field" data-for="texte" hidden><span>Texte</span><textarea id="text" placeholder="N'importe quel texte"></textarea></label>
+          <div class="work" data-for="wifi" hidden>
+            <label class="field"><span>Nom du réseau (SSID)</span><input id="ssid" type="text" autocomplete="off"></label>
+            <label class="field"><span>Mot de passe</span><input id="pass" type="text" autocomplete="off"></label>
+            <label class="field"><span>Sécurité</span><select id="sec"><option value="WPA">WPA / WPA2 / WPA3</option><option value="WEP">WEP</option><option value="nopass">Aucune</option></select></label>
+            <label class="check"><input id="hidden" type="checkbox"> Réseau masqué</label>
+          </div>
+          <h2>// apparence</h2>
+          <span class="field"><span>Correction d'erreurs</span></span>
+          <div id="ecl"></div>
+          <div class="color-row"><input id="fg" type="color" value="#05251a" aria-label="Couleur des points"> points
+            <input id="bg" type="color" value="#ffffff" aria-label="Couleur du fond"> fond</div>
+          <label class="field"><span>Marge <output></output></span><input id="margin" type="range" min="0" max="10" value="4" data-unit=" modules"></label>
+          <label class="field"><span>Taille du PNG <output></output></span><input id="size" type="range" min="128" max="2048" step="64" value="1024" data-unit=" px"></label>
+          <label class="check"><input id="round" type="checkbox"> Points ronds</label>
+          <div class="btns">
+            <button id="png" class="btn btn-primary" type="button">⬇ PNG</button>
+            <button id="svg" class="btn" type="button">⬇ SVG</button>
+            <button id="copy" class="btn" type="button">Copier le contenu</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $, el } = Kit;
+    $("#type").replaceWith(Kit.seg("type", [["lien", "Lien"], ["texte", "Texte"], ["wifi", "Wi-Fi"]]));
+    $("#ecl").replaceWith(Kit.seg("ecl", [["L", "L 7 %"], ["M", "M 15 %"], ["Q", "Q 25 %"], ["H", "H 30 %"]], "M"));
+    let qrcode, qr = null;
+
+    // Format Wi-Fi reconnu par les appareils photo des téléphones ; \ ; , : " doivent être échappés.
+    const esc = (s) => s.replace(/([\\;,:"])/g, "\\$1");
+    function payload() {
+      const t = Kit.radio("type");
+      if (t === "lien") return $("#url").value.trim() === "https://" ? "" : $("#url").value.trim();
+      if (t === "texte") return $("#text").value;
+      if (!$("#ssid").value) return "";
+      const sec = $("#sec").value;
+      return `WIFI:T:${sec};S:${esc($("#ssid").value)};${sec === "nopass" ? "" : `P:${esc($("#pass").value)};`}${$("#hidden").checked ? "H:true;" : ""};`;
+    }
+    console.assert(esc('a;b"c') === 'a\\;b\\"c', "esc() incorrect");
+
+    // Dessine le QR dans un canvas de « cell » px par module.
+    function draw(canvas, cell) {
+      const n = qr.getModuleCount(), m = +$("#margin").value, total = (n + 2 * m) * cell;
+      canvas.width = canvas.height = total;
+      const g = canvas.getContext("2d");
+      g.fillStyle = $("#bg").value;
+      g.fillRect(0, 0, total, total);
+      g.fillStyle = $("#fg").value;
+      const round = $("#round").checked;
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        if (!qr.isDark(r, c)) continue;
+        const x = (c + m) * cell, y = (r + m) * cell;
+        if (round && !finder(r, c, n)) { g.beginPath(); g.arc(x + cell / 2, y + cell / 2, cell * 0.45, 0, 7); g.fill(); }
+        else g.fillRect(x, y, cell, cell);
+      }
+    }
+    // Les trois carrés de repérage restent carrés : les lecteurs les trouvent mieux.
+    const finder = (r, c, n) => (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
+
+    function update() {
+      const text = payload();
+      $("#payload").textContent = text || "Saisis un contenu…";
+      for (const b of ["#png", "#svg", "#copy"]) $(b).disabled = !text;
+      document.querySelectorAll("[data-for]").forEach((d) => (d.hidden = d.dataset.for !== Kit.radio("type")));
+      if (!qrcode || !text) { qr = null; $("#qr").getContext("2d").clearRect(0, 0, 9999, 9999); return; }
+      try {
+        qr = qrcode(0, Kit.radio("ecl"));
+        qr.addData(text, "Byte");
+        qr.make();
+        draw($("#qr"), 8);
+        Kit.status(`${qr.getModuleCount()} × ${qr.getModuleCount()} modules`);
+      } catch {
+        qr = null;
+        Kit.status("Trop long pour un QR code : raccourcis le contenu ou baisse la correction d'erreurs.", true);
+      }
+    }
+    document.querySelector(".controls").addEventListener("input", update);
+
+    Kit.lib("qrcode").then((m) => {
+      qrcode = m.default;
+      qrcode.stringToBytes = (s) => [...new TextEncoder().encode(s)]; // UTF-8 : accents et emojis
+      update();
+    }).catch(() => Kit.status("Impossible de charger le générateur (connexion ?)", true));
+    update();
+
+    const fname = () => `qr-${Kit.radio("type")}`;
+    $("#png").addEventListener("click", async () => {
+      if (!qr) return;
+      const total = qr.getModuleCount() + 2 * +$("#margin").value;
+      const c = el("canvas");
+      draw(c, Math.max(1, Math.round(+$("#size").value / total)));
+      Kit.download(await Kit.canvasBlob(c), `${fname()}.png`);
+    });
+    $("#svg").addEventListener("click", () => {
+      if (!qr) return;
+      const n = qr.getModuleCount(), m = +$("#margin").value, t = n + 2 * m, round = $("#round").checked;
+      let sq = "", dots = "";
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        if (!qr.isDark(r, c)) continue;
+        if (round && !finder(r, c, n)) dots += `<circle cx="${c + m + 0.5}" cy="${r + m + 0.5}" r="0.45"/>`;
+        else sq += `M${c + m} ${r + m}h1v1h-1z`;
+      }
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${t} ${t}" shape-rendering="${round ? "auto" : "crispEdges"}">`
+        + `<rect width="${t}" height="${t}" fill="${$("#bg").value}"/><g fill="${$("#fg").value}"><path d="${sq}"/>${dots}</g></svg>`;
+      Kit.download(new Blob([svg], { type: "image/svg+xml" }), `${fname()}.svg`);
+    });
+    $("#copy").addEventListener("click", async () => {
+      try { await navigator.clipboard.writeText(payload()); Kit.status("Contenu copié ✓"); }
+      catch { Kit.status("Copie refusée par le navigateur.", true); }
+    });
+  </script>
+</body>
+</html>

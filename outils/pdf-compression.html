@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compresser un PDF — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-accept="application/pdf,.pdf" data-icon="⇲"
+        data-title="Dépose un PDF à compresser" data-sub="Idéal pour les scans et les PDF pleins de photos."></section>
+
+      <section id="work" class="split" hidden>
+        <div class="stage"><canvas id="preview"></canvas></div>
+        <div class="controls">
+          <h2>// compression</h2>
+          <p id="info" class="status"></p>
+          <span class="field"><span>Résolution</span></span>
+          <div id="dpi"></div>
+          <label class="field"><span>Qualité JPEG <output></output></span><input id="quality" type="range" min="20" max="95" value="65" data-unit=" %"></label>
+          <label class="check"><input id="gray" type="checkbox"> Noir et blanc</label>
+          <p class="status">Chaque page devient une image : le texte ne sera plus sélectionnable.</p>
+          <div class="btns">
+            <button id="go" class="btn btn-primary" type="button">Compresser</button>
+            <button class="btn" type="button" onclick="Kit.pickAgain()">Autre PDF</button>
+          </div>
+          <progress id="progress" max="1" value="0" hidden></progress>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $, el } = Kit;
+    $("#dpi").replaceWith(Kit.seg("dpi", [["72", "72 ppp"], ["110", "110 ppp"], ["150", "150 ppp"]], "110"));
+    let file, doc;
+
+    // Rend une page en JPEG avec les réglages choisis.
+    async function pageJpeg(page) {
+      const c = await Kit.renderPage(page, +Kit.radio("dpi") / 72);
+      if ($("#gray").checked) {
+        const g = c.getContext("2d");
+        g.filter = "grayscale(1)";
+        g.drawImage(c, 0, 0);
+      }
+      return { c, blob: await Kit.canvasBlob(c, "image/jpeg", $("#quality").value / 100) };
+    }
+    // Aperçu de la première page (zoomer pour juger la netteté).
+    async function preview() {
+      const { c } = await pageJpeg(await doc.getPage(1));
+      const p = $("#preview");
+      p.width = c.width; p.height = c.height;
+      p.getContext("2d").drawImage(c, 0, 0);
+    }
+    document.querySelector(".controls").addEventListener("change", () => { Kit.hideResult(); doc && preview(); });
+
+    $("[data-dropzone]").addEventListener("file", (e) => Kit.run(null, "Ouverture…", async () => {
+      file = e.detail;
+      doc = await Kit.pdfView(file);
+      Kit.showWork($("#work"));
+      $("#info").textContent = `${file.name} · ${doc.numPages} pages · ${Kit.fmtSize(file.size)}`;
+      await preview();
+    }));
+
+    $("#go").addEventListener("click", () => Kit.run($("#go"), "Compression…", async () => {
+      const { PDFDocument } = await Kit.lib("pdflib");
+      const out = await PDFDocument.create();
+      const progress = $("#progress");
+      progress.hidden = false;
+      try {
+        for (let i = 1; i <= doc.numPages; i++) {
+          const page = await doc.getPage(i);
+          const { blob } = await pageJpeg(page);
+          const vp = page.getViewport({ scale: 1 }); // taille en points, rotation déjà appliquée à l'image
+          const img = await out.embedJpg(await blob.arrayBuffer());
+          out.addPage([vp.width, vp.height]).drawImage(img, { x: 0, y: 0, width: vp.width, height: vp.height });
+          page.cleanup();
+          progress.value = i / doc.numPages;
+          Kit.status(`Page ${i} / ${doc.numPages}…`);
+        }
+      } finally {
+        progress.hidden = true;
+      }
+      const blob = Kit.pdfBlob(await out.save());
+      const gain = Math.round((1 - blob.size / file.size) * 100);
+      Kit.result(blob, `${Kit.baseName(file)}-compresse.pdf`, `avant : ${Kit.fmtSize(file.size)} · ${gain >= 0 ? "−" : "+"}${Math.abs(gain)} %`);
+      if (gain <= 0) Kit.status("Le résultat n'est pas plus léger : ce PDF est déjà optimisé, garde l'original ou baisse les réglages.", true);
+    }));
+  </script>
+</body>
+</html>

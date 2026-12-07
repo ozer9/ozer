@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spectrogramme — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-accept="audio/*,video/*,.mp3,.m4a,.ogg,.opus,.flac,.wav,.aac,.mkv" data-icon="▥"
+        data-title="Dépose un son" data-sub="Vois ses fréquences dans le temps et trouve sa note dominante."></section>
+
+      <section id="work" class="work" hidden>
+        <canvas id="spec" style="width: 100%; height: 360px; border-radius: 12px; background: #000"></canvas>
+        <div class="split">
+          <div class="controls">
+            <h2>// analyse</h2>
+            <table class="info-table"><tbody id="stats"></tbody></table>
+          </div>
+          <div class="controls">
+            <h2>// affichage</h2>
+            <div id="scale"></div>
+            <label class="field"><span>Fréquence max <output></output></span><input id="fmax" type="range" min="1000" max="24000" step="500" value="12000" data-unit=" Hz"></label>
+            <div class="btns">
+              <button id="save" class="btn btn-primary" type="button">Enregistrer en PNG</button>
+              <button class="btn" type="button" onclick="Kit.pickAgain()">Autre son</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $, el } = Kit;
+    $("#scale").replaceWith(Kit.seg("scale", [["log", "Logarithmique"], ["lin", "Linéaire"]]));
+    const N = 2048; // taille de la FFT
+    let file, frames, rate;
+
+    // FFT radix-2 en place (re, im de longueur N).
+    const rev = new Uint32Array(N), cos = new Float32Array(N / 2), sin = new Float32Array(N / 2);
+    for (let i = 0, bits = Math.log2(N); i < N; i++) rev[i] = parseInt(i.toString(2).padStart(bits, "0").split("").reverse().join(""), 2);
+    for (let i = 0; i < N / 2; i++) { cos[i] = Math.cos((2 * Math.PI * i) / N); sin[i] = -Math.sin((2 * Math.PI * i) / N); }
+    function fft(re, im) {
+      for (let i = 0; i < N; i++) if (i < rev[i]) { [re[i], re[rev[i]]] = [re[rev[i]], re[i]]; [im[i], im[rev[i]]] = [im[rev[i]], im[i]]; }
+      for (let size = 2; size <= N; size *= 2) {
+        const half = size / 2, step = N / size;
+        for (let i = 0; i < N; i += size) for (let j = 0; j < half; j++) {
+          const k = j * step, a = i + j, b = a + half;
+          const tr = re[b] * cos[k] - im[b] * sin[k], ti = re[b] * sin[k] + im[b] * cos[k];
+          re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        }
+      }
+    }
+    { // auto-test : un cosinus pur tombe dans la bonne case
+      const re = Float32Array.from({ length: N }, (_, i) => Math.cos((2 * Math.PI * 64 * i) / N)), im = new Float32Array(N);
+      fft(re, im);
+      console.assert(Math.abs(re[64] - N / 2) < 1e-2, "fft() incorrecte");
+    }
+
+    // Spectre de puissance (dB) de chaque tranche, fenêtre de Hann ; ~1500 colonnes maximum.
+    function analyse(buf) {
+      const mono = new Float32Array(buf.length);
+      for (let c = 0; c < buf.numberOfChannels; c++) buf.getChannelData(c).forEach((v, i) => (mono[i] += v / buf.numberOfChannels));
+      const hop = Math.max(256, Math.ceil(buf.length / 1500));
+      const win = Float32Array.from({ length: N }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (N - 1)));
+      const out = [], sum = new Float32Array(N / 2), re = new Float32Array(N), im = new Float32Array(N);
+      for (let s = 0; s + N <= mono.length || (s === 0 && out.length === 0); s += hop) {
+        for (let i = 0; i < N; i++) { re[i] = (mono[s + i] || 0) * win[i]; im[i] = 0; }
+        fft(re, im);
+        const db = new Float32Array(N / 2);
+        for (let k = 0; k < N / 2; k++) {
+          const p = (re[k] * re[k] + im[k] * im[k]) / (N * N);
+          sum[k] += p;
+          db[k] = 10 * Math.log10(p + 1e-12);
+        }
+        out.push(db);
+      }
+      return { frames: out, sum };
+    }
+
+    // Couleurs : noir → vert sombre → menthe → blanc.
+    const STOPS = [[0, 0, 0], [5, 60, 40], [47, 191, 134], [94, 230, 168], [255, 255, 255]];
+    function color(t) {
+      const x = Math.min(0.9999, Math.max(0, t)) * (STOPS.length - 1), i = Math.floor(x), f = x - i;
+      return STOPS[i].map((v, j) => v + (STOPS[i + 1][j] - v) * f);
+    }
+    function draw() {
+      const c = $("#spec"), W = frames.length, H = 400;
+      c.width = W; c.height = H;
+      const g = c.getContext("2d"), img = g.createImageData(W, H);
+      const fmax = Math.min(+$("#fmax").value, rate / 2), log = Kit.radio("scale") === "log", fmin = 30;
+      for (let y = 0; y < H; y++) {
+        const t = 1 - y / H; // 0 en bas
+        const f = log ? fmin * Math.pow(fmax / fmin, t) : t * fmax;
+        const k = Math.min(N / 2 - 1, Math.round((f / rate) * N));
+        for (let x = 0; x < W; x++) {
+          const [r, gg, b] = color((frames[x][k] + 100) / 90); // −100 dB … −10 dB
+          const o = (y * W + x) * 4;
+          img.data[o] = r; img.data[o + 1] = gg; img.data[o + 2] = b; img.data[o + 3] = 255;
+        }
+      }
+      g.putImageData(img, 0, 0);
+      // Repères de fréquence.
+      g.font = "11px ui-monospace, monospace";
+      g.fillStyle = "rgba(255, 255, 255, 0.75)";
+      for (const f of [100, 500, 1000, 2000, 5000, 10000, 20000]) {
+        if (f > fmax) continue;
+        const t = log ? Math.log(f / fmin) / Math.log(fmax / fmin) : f / fmax;
+        if (t > 0) g.fillText(f >= 1000 ? `${f / 1000} kHz` : `${f} Hz`, 4, (1 - t) * H - 2);
+      }
+    }
+    document.querySelectorAll(".controls")[1].addEventListener("input", () => { if (frames) { draw(); Kit.hideResult(); } });
+
+    const NOTES = ["do", "do♯", "ré", "ré♯", "mi", "fa", "fa♯", "sol", "sol♯", "la", "la♯", "si"];
+    function note(f) {
+      const n = 12 * Math.log2(f / 440) + 69, r = Math.round(n);
+      const cents = Math.round((n - r) * 100);
+      return `${NOTES[((r % 12) + 12) % 12]}${Math.floor(r / 12) - 1} (${cents >= 0 ? "+" : ""}${cents} cents)`;
+    }
+    console.assert(note(440).startsWith("la4") && note(261.63).startsWith("do4"), "note() incorrecte");
+
+    $("[data-dropzone]").addEventListener("file", (e) => Kit.run(null, "Analyse…", async () => {
+      file = e.detail;
+      const buf = await Kit.decodeAudio(file);
+      rate = buf.sampleRate;
+      await new Promise(requestAnimationFrame);
+      const a = analyse(buf);
+      frames = a.frames;
+      // Fréquence dominante : pic du spectre moyen (au-dessus de 30 Hz), affiné par interpolation parabolique.
+      let k = Math.ceil((30 / rate) * N);
+      for (let i = k; i < N / 2 - 1; i++) if (a.sum[i] > a.sum[k]) k = i;
+      const [l, m, r] = [a.sum[k - 1], a.sum[k], a.sum[k + 1]].map((v) => Math.log(v + 1e-20));
+      const f = ((k + (0.5 * (l - r)) / (l - 2 * m + r || 1)) * rate) / N;
+      Kit.showWork($("#work"));
+      $("#stats").replaceChildren(...[["Fichier", file.name], ["Durée", Kit.fmtTime(buf.duration)], ["Fréquence", `${rate} Hz`],
+        ["Fréquence dominante", `${f.toFixed(1)} Hz`], ["Note la plus proche", note(f)]]
+        .map(([a, b]) => el("tr", {}, el("th", {}, a), el("td", {}, b))));
+      draw();
+    }));
+    $("#save").addEventListener("click", () => Kit.run($("#save"), "Export…", async () => {
+      Kit.result(await Kit.canvasBlob($("#spec")), `${Kit.baseName(file)}-spectrogramme.png`, `${$("#spec").width} × ${$("#spec").height} px`);
+    }));
+  </script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compresseur d'image — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-accept="image/*" data-icon="⇲"
+        data-title="Dépose une image à alléger" data-sub="Règle la qualité et la taille : le poids s'affiche en direct."></section>
+
+      <section id="work" class="split" hidden>
+        <div class="stage"><img id="preview" alt="Aperçu compressé"></div>
+        <div class="controls">
+          <h2>// compression</h2>
+          <div id="fmt"></div>
+          <label class="field"><span>Qualité <output></output></span><input id="quality" type="range" min="5" max="100" value="75" data-unit=" %"></label>
+          <label class="field"><span>Largeur max (px)</span><input id="width" type="number" min="16" placeholder="taille d'origine"></label>
+          <label class="check"><input id="original" type="checkbox"> Voir l'original</label>
+          <div class="btns"><button class="btn" type="button" onclick="Kit.pickAgain()">Autre image</button></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $, el } = Kit;
+    let file, img, origUrl, outUrl, job = 0;
+
+    $("[data-dropzone]").addEventListener("file", (e) => Kit.run(null, "Ouverture…", async () => {
+      file = e.detail;
+      img = await Kit.loadImage(file);
+      if (origUrl) URL.revokeObjectURL(origUrl);
+      origUrl = img.src;
+      $("#width").value = "";
+      $("#original").checked = false;
+      Kit.showWork($("#work"));
+      compress();
+    }));
+
+    // Recompresse à chaque réglage (le dernier lancé gagne).
+    async function compress() {
+      if (!img) return;
+      const my = ++job;
+      const type = Kit.radio("fmt");
+      const w = Math.min(img.naturalWidth, +$("#width").value || img.naturalWidth);
+      const h = Math.round((img.naturalHeight * w) / img.naturalWidth);
+      const c = el("canvas", { width: w, height: h });
+      const g = c.getContext("2d");
+      g.fillStyle = "#fff"; // JPEG n'a pas de transparence
+      if (type === "image/jpeg") g.fillRect(0, 0, w, h);
+      g.drawImage(img, 0, 0, w, h);
+      const blob = await Kit.canvasBlob(c, type, $("#quality").value / 100);
+      if (my !== job) return;
+      if (outUrl) URL.revokeObjectURL(outUrl);
+      outUrl = URL.createObjectURL(blob);
+      showPreview();
+      const gain = Math.round((1 - blob.size / file.size) * 100);
+      Kit.status(`${Kit.fmtSize(file.size)} → ${Kit.fmtSize(blob.size)} (${gain >= 0 ? "−" : "+"}${Math.abs(gain)} %)`, gain < 0);
+      Kit.result(blob, `${Kit.baseName(file)}-compresse.${Kit.extOf(type)}`, `${w} × ${h} px · avant : ${Kit.fmtSize(file.size)}`, { quiet: true });
+    }
+    const showPreview = () => ($("#preview").src = $("#original").checked ? origUrl : outUrl);
+    $("#original").addEventListener("change", showPreview);
+    $("#quality").addEventListener("input", compress);
+    $("#width").addEventListener("change", compress);
+
+    Kit.imageFormats().then((types) => {
+      const lossy = types.filter((t) => t !== "image/png");
+      $("#fmt").replaceWith(Kit.seg("fmt", lossy.map((t) => [t, Kit.IMAGE_TYPES[t]]), "image/webp"));
+      document.querySelectorAll('[name="fmt"]').forEach((r) => r.addEventListener("change", compress));
+    });
+  </script>
+</body>
+</html>

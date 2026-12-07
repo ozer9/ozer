@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vidéo — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <section class="dropzone" data-dropzone data-accept="video/*,.mkv,.mov" data-icon="▶"
+        data-title="Dépose une vidéo" data-sub="Le résultat est un MP4, calculé sur ton appareil."></section>
+
+      <section id="work" class="split" hidden>
+        <div class="stage">
+          <div class="crop-wrap"><video id="video" controls playsinline></video><div id="sel" class="crop-sel" hidden></div></div>
+        </div>
+        <div class="controls">
+          <h2 id="op-title"></h2>
+          <div id="fields" class="work"></div>
+          <div class="btns">
+            <button id="go" class="btn btn-primary" type="button">Lancer</button>
+            <button class="btn" type="button" onclick="Kit.pickAgain()">Autre vidéo</button>
+          </div>
+          <progress id="progress" max="1" value="0" hidden></progress>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $, el } = Kit;
+    const video = $("#video");
+    const even = (n) => Math.max(2, Math.round(n / 2) * 2); // les encodeurs veulent des dimensions paires
+
+    /* Une entrée par opération : titre de la zone, réglages, options de conversion Mediabunny. */
+    const OPS = {
+      recadrer: {
+        title: "Dépose une vidéo à recadrer", sub: "Garde un cadre 1:1, 9:16, 4:5 ou 16:9 et choisis sa position.", go: "⌗ Recadrer",
+        fields: () => [Kit.seg("ratio", [["1:1", "1:1"], ["9:16", "9:16"], ["4:5", "4:5"], ["16:9", "16:9"]]),
+          el("label", { className: "field" }, el("span", {}, "Position ", el("output")), el("input", { id: "pos", type: "range", min: 0, max: 100, value: 50, dataset: { unit: " %" } }))],
+        // shortcut: suppose une vidéo sans rotation (les vidéos de téléphone tournées peuvent être recadrées de travers).
+        crop() {
+          const [a, b] = Kit.radio("ratio").split(":").map(Number), W = video.videoWidth, H = video.videoHeight, pos = $("#pos").value / 100;
+          let width = W, height = (W * b) / a;
+          if (height > H) { height = H; width = (H * a) / b; }
+          width = Math.min(W, even(width)); height = Math.min(H, even(height));
+          return { left: Math.round(((W - width) * pos) / 2) * 2, top: Math.round(((H - height) * pos) / 2) * 2, width, height };
+        },
+        options() { return { video: { crop: this.crop() } }; },
+        preview() {
+          const c = this.crop(), W = video.videoWidth, H = video.videoHeight;
+          Object.assign($("#sel").style, { left: `${(c.left / W) * 100}%`, top: `${(c.top / H) * 100}%`, width: `${(c.width / W) * 100}%`, height: `${(c.height / H) * 100}%` });
+          $("#sel").hidden = false;
+          return `${c.width} × ${c.height} px`;
+        },
+      },
+      compresser: {
+        title: "Dépose une vidéo à compresser", sub: "Baisse le débit et la résolution pour un fichier plus léger.", go: "⇲ Compresser",
+        fields: () => [el("span", { className: "field" }, el("span", {}, "Qualité")),
+          Kit.seg("q", [["QUALITY_LOW", "Légère"], ["QUALITY_MEDIUM", "Moyenne"], ["QUALITY_HIGH", "Haute"]], "QUALITY_MEDIUM"),
+          el("span", { className: "field" }, el("span", {}, "Hauteur max")),
+          Kit.seg("h", [["0", "Origine"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"]], "720")],
+        async options() {
+          const M = await Kit.lib("mediabunny"), q = M[Kit.radio("q")], h = +Kit.radio("h");
+          const video = { bitrate: q };
+          if (h && h < $("#video").videoHeight) video.height = even(h); // la largeur suit (proportions gardées)
+          return { video, audio: { bitrate: q } };
+        },
+      },
+      redimensionner: {
+        title: "Dépose une vidéo à redimensionner", sub: "Choisis la largeur ou la hauteur voulue.", go: "⤢ Redimensionner",
+        fields: () => [el("label", { className: "field" }, el("span", {}, "Largeur (px)"), el("input", { id: "w", type: "number", min: 16, step: 2 })),
+          el("label", { className: "field" }, el("span", {}, "Hauteur (px)"), el("input", { id: "h", type: "number", min: 16, step: 2 })),
+          el("label", { className: "check" }, el("input", { id: "lock", type: "checkbox", checked: true }), " Garder les proportions")],
+        init() {
+          $("#w").value = video.videoWidth;
+          $("#h").value = video.videoHeight;
+        },
+        input(e) {
+          if (!$("#lock").checked) return;
+          const k = video.videoHeight / video.videoWidth;
+          if (e.target.id === "w") $("#h").value = even($("#w").value * k);
+          if (e.target.id === "h") $("#w").value = even($("#h").value / k);
+        },
+        options() {
+          const width = even(+$("#w").value), height = even(+$("#h").value);
+          if (!width || !height) throw new Error("indique une largeur et une hauteur");
+          return { video: { width, height, fit: "fill" } };
+        },
+        preview: () => `${even(+$("#w").value)} × ${even(+$("#h").value)} px`,
+      },
+      "sans-audio": {
+        title: "Dépose une vidéo à rendre muette", sub: "La piste son est retirée, l'image n'est pas réencodée quand c'est possible.", go: "⊘ Retirer l'audio",
+        fields: () => [],
+        options: () => ({ audio: { discard: true } }),
+      },
+    };
+    const opName = Kit.param("op") in OPS ? Kit.param("op") : "compresser";
+    const op = OPS[opName];
+    $(".dropzone-title").textContent = op.title;
+    $(".dropzone-sub").textContent = op.sub;
+    $("#op-title").textContent = `// ${opName}`;
+    $("#go").textContent = op.go;
+    $("#fields").append(...op.fields());
+    Kit.syncOutputs();
+
+    function refresh(e) {
+      if (e) op.input?.(e);
+      Kit.hideResult();
+      const info = video.videoWidth ? op.preview?.() : "";
+      if (info) Kit.status(`Sortie : ${info}`);
+    }
+    $("#fields").addEventListener("input", refresh);
+
+    let file;
+    $("[data-dropzone]").addEventListener("file", (e) => {
+      file = e.detail;
+      if (video.src) URL.revokeObjectURL(video.src);
+      video.src = URL.createObjectURL(file);
+      Kit.showWork($("#work"));
+      Kit.once(video, "loadedmetadata").then(() => { op.init?.(); refresh(); }, () => Kit.status("Aperçu impossible dans ce navigateur, la conversion peut quand même marcher.", true));
+    });
+
+    $("#go").addEventListener("click", () => Kit.run($("#go"), "Préparation…", async () => {
+      const { blob, dropped } = await Kit.convert(file, await op.options());
+      const gain = Math.round((1 - blob.size / file.size) * 100);
+      Kit.result(blob, `${Kit.baseName(file)}-${opName}.mp4`,
+        [`avant : ${Kit.fmtSize(file.size)}`, `${gain >= 0 ? "−" : "+"}${Math.abs(gain)} %`, opName === "sans-audio" ? "" : dropped].filter(Boolean).join(" · "));
+    }));
+  </script>
+</body>
+</html>

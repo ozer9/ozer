@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Générateur de sons — ozer</title>
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <header class="page-head">
+        <p class="eyebrow" id="eyebrow"></p>
+        <h1 class="display" id="title"></h1>
+        <p id="lead"></p>
+      </header>
+
+      <section class="split">
+        <div class="work">
+          <canvas id="scope" class="wave"></canvas>
+          <div id="pad" class="dtmf-pad" hidden></div>
+        </div>
+        <div class="controls">
+          <h2>// réglages</h2>
+          <div id="fields" class="work"></div>
+          <label class="field"><span>Volume <output></output></span><input id="vol" type="range" min="0" max="100" value="25" data-unit=" %"></label>
+          <label class="field" id="len-field"><span>Durée du fichier <output></output></span><input id="len" type="range" min="1" max="120" value="10" data-unit=" s"></label>
+          <div class="btns">
+            <button id="play" class="btn btn-primary" type="button">▶ Écouter</button>
+            <button id="wav" class="btn" type="button">⬇ WAV</button>
+          </div>
+          <p class="status">Commence avec un volume bas, surtout au casque.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+  <script src="../assets/js/kit.js"></script>
+  <script>
+    const { $, el } = Kit;
+    const range = (id, label, min, max, step, value, unit = "") =>
+      el("label", { className: "field" }, el("span", {}, `${label} `, el("output")), el("input", { id, type: "range", min, max, step, value, dataset: { unit } }));
+    const num = (id, label, value, min, max) => el("label", { className: "field" }, el("span", {}, label), el("input", { id, type: "number", value, min, max, step: "any" }));
+    const v = (id) => +$(`#${id}`).value;
+    const hz = (id) => Math.min(20000, Math.max(1, v(id) || 440));
+    const WAVES = [["sine", "Sinus"], ["square", "Carré"], ["sawtooth", "Dent de scie"], ["triangle", "Triangle"]];
+
+    // Bruit coloré (rose : filtre de Paul Kellet ; brun : bruit blanc intégré).
+    function noise(ctx, color, seconds) {
+      const n = Math.ceil(seconds * ctx.sampleRate), buf = new AudioBuffer({ numberOfChannels: 2, length: n, sampleRate: ctx.sampleRate });
+      for (let c = 0; c < 2; c++) {
+        const d = buf.getChannelData(c);
+        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0, last = 0;
+        for (let i = 0; i < n; i++) {
+          const w = Math.random() * 2 - 1;
+          if (color === "white") d[i] = w * 0.5;
+          else if (color === "brown") { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; }
+          else {
+            b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852;
+            b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
+            d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11;
+            b6 = w * 0.115926;
+          }
+        }
+      }
+      return buf;
+    }
+    const DTMF = { 1: [697, 1209], 2: [697, 1336], 3: [697, 1477], A: [697, 1633], 4: [770, 1209], 5: [770, 1336], 6: [770, 1477], B: [770, 1633],
+      7: [852, 1209], 8: [852, 1336], 9: [852, 1477], C: [852, 1633], "*": [941, 1209], 0: [941, 1336], "#": [941, 1477], D: [941, 1633] };
+    const TONE = 0.15, GAP = 0.1;
+    function dtmfTone(ctx, out, key, t, len = TONE) {
+      return DTMF[key].map((f) => {
+        const o = new OscillatorNode(ctx, { frequency: f }), g = new GainNode(ctx, { gain: 0.5 });
+        o.connect(g).connect(out);
+        o.start(t);
+        o.stop(t + len);
+        return o;
+      });
+    }
+    const digits = () => [...$("#seq").value.toUpperCase()].filter((k) => k in DTMF);
+
+    /* Chaque type : ses réglages, et build(ctx, sortie, durée) qui crée les sources (durée infinie = écoute en continu). */
+    const TYPES = {
+      tonalite: { lead: "Une tonalité pure à la fréquence voulue.",
+        fields: () => [Kit.seg("wave", WAVES), num("f", "Fréquence (Hz)", 440, 1, 20000), range("fs", "Réglage rapide", 0, 1000, 1, 500)],
+        build(ctx, out, dur) {
+          const o = new OscillatorNode(ctx, { type: Kit.radio("wave"), frequency: hz("f") });
+          o.connect(out); o.start(); if (isFinite(dur)) o.stop(dur);
+          return [o];
+        } },
+      bruit: { lead: "Du bruit pour se concentrer, dormir ou tester l'acoustique.",
+        fields: () => [Kit.seg("color", [["white", "Blanc"], ["pink", "Rose"], ["brown", "Brun"]], "pink")],
+        build(ctx, out, dur) {
+          const s = new AudioBufferSourceNode(ctx, { buffer: noise(ctx, Kit.radio("color"), isFinite(dur) ? dur : 10), loop: !isFinite(dur) });
+          s.connect(out); s.start();
+          return [s];
+        } },
+      balayage: { lead: "Une tonalité qui glisse d'une fréquence à l'autre.", fixedLen: true,
+        fields: () => [Kit.seg("wave", WAVES), num("f1", "Départ (Hz)", 20, 1, 20000), num("f2", "Arrivée (Hz)", 20000, 1, 20000),
+          Kit.seg("curve", [["log", "Logarithmique"], ["lin", "Linéaire"]])],
+        build(ctx, out) {
+          const d = v("len"), t = ctx.currentTime, o = new OscillatorNode(ctx, { type: Kit.radio("wave"), frequency: hz("f1") });
+          o.frequency.setValueAtTime(hz("f1"), t);
+          if (Kit.radio("curve") === "log") o.frequency.exponentialRampToValueAtTime(hz("f2"), t + d);
+          else o.frequency.linearRampToValueAtTime(hz("f2"), t + d);
+          o.connect(out); o.start(t); o.stop(t + d);
+          return [o];
+        } },
+      binaural: { lead: "Une fréquence dans chaque oreille, légèrement décalées : à écouter au casque.",
+        fields: () => [num("base", "Fréquence de base (Hz)", 200, 20, 1500), range("beat", "Battement", 0.5, 40, 0.5, 10, " Hz")],
+        build(ctx, out, dur) {
+          const m = new ChannelMergerNode(ctx, { numberOfInputs: 2 });
+          const os = [hz("base"), hz("base") + v("beat")].map((f, i) => {
+            const o = new OscillatorNode(ctx, { frequency: f });
+            o.connect(m, 0, i); o.start(); if (isFinite(dur)) o.stop(dur);
+            return o;
+          });
+          m.connect(out);
+          return os;
+        } },
+      dtmf: { lead: "Les bips du clavier téléphonique : tape un numéro ou utilise le clavier.", noLen: true,
+        fields: () => [el("label", { className: "field" }, el("span", {}, "Numéro"), el("input", { id: "seq", type: "text", value: "0123456789", inputMode: "tel" }))],
+        build(ctx, out) {
+          const t0 = ctx.currentTime;
+          return digits().flatMap((k, i) => dtmfTone(ctx, out, k, t0 + i * (TONE + GAP)));
+        },
+        length: () => digits().length * (TONE + GAP) },
+    };
+    const typeName = Kit.param("type") in TYPES ? Kit.param("type") : "tonalite";
+    const type = TYPES[typeName];
+    $("#eyebrow").textContent = "// générateur";
+    $("#title").textContent = window.CURRENT_TOOL?.name ?? "Générateur de sons";
+    $("#lead").textContent = type.lead;
+    $("#fields").append(...type.fields());
+    $("#len-field").hidden = !!type.noLen;
+    if (type.fixedLen) $("#len-field span").firstChild.textContent = "Durée du balayage ";
+    Kit.syncOutputs();
+
+    // Tonalité : le curseur « réglage rapide » est logarithmique (20 Hz → 20 kHz).
+    if (typeName === "tonalite") {
+      $("#fs").addEventListener("input", () => ($("#f").value = Math.round(20 * 1000 ** ($("#fs").value / 1000))));
+      $("#f").addEventListener("input", () => ($("#fs").value = (Math.log(hz("f") / 20) / Math.log(1000)) * 1000));
+    }
+    // Clavier DTMF : chaque touche sonne et s'ajoute au numéro.
+    if (typeName === "dtmf") {
+      $("#pad").hidden = false;
+      $("#pad").append(...[..."123A456B789C*0#D"].map((k) => el("button", { className: "btn", type: "button", onclick: () => {
+        $("#seq").value += k;
+        const ctx = Kit.audioCtx(), g = new GainNode(ctx, { gain: v("vol") / 100 });
+        g.connect(ctx.destination);
+        dtmfTone(ctx, g, k, ctx.currentTime);
+      } }, k)));
+    }
+
+    /* ---------- Écoute ---------- */
+    let live = null;
+    const scope = $("#scope");
+    function stop() {
+      if (!live) return;
+      const { ctx, master, sources } = live;
+      master.gain.setTargetAtTime(0, ctx.currentTime, 0.015); // pas de clic à l'arrêt
+      sources.forEach((s) => { try { s.stop(ctx.currentTime + 0.08); } catch { /* déjà arrêtée */ } });
+      live = null;
+      $("#play").textContent = "▶ Écouter";
+    }
+    function play() {
+      stop();
+      const ctx = Kit.audioCtx();
+      ctx.resume();
+      const master = new GainNode(ctx, { gain: 0 }), analyser = new AnalyserNode(ctx, { fftSize: 2048 });
+      master.connect(analyser).connect(ctx.destination);
+      master.gain.setTargetAtTime(v("vol") / 100, ctx.currentTime, 0.015);
+      const sources = type.build(ctx, master, Infinity);
+      if (!sources.length) { master.disconnect(); return Kit.status("Rien à jouer.", true); }
+      live = { ctx, master, sources, analyser };
+      const mine = live;
+      sources.at(-1).onended = () => live === mine && stop();
+      $("#play").textContent = "■ Stop";
+      draw(mine);
+    }
+    function draw(session) {
+      if (live !== session) return;
+      const data = new Float32Array(session.analyser.fftSize);
+      session.analyser.getFloatTimeDomainData(data);
+      const w = (scope.width = scope.clientWidth), h = (scope.height = scope.clientHeight), g = scope.getContext("2d");
+      g.strokeStyle = "#5ee6a8";
+      g.lineWidth = 2;
+      g.beginPath();
+      data.forEach((y, i) => g.lineTo((i / data.length) * w, h / 2 - y * h * 0.45));
+      g.stroke();
+      requestAnimationFrame(() => draw(session));
+    }
+    $("#play").addEventListener("click", () => (live ? stop() : play()));
+    $("#vol").addEventListener("input", () => live?.master.gain.setTargetAtTime(v("vol") / 100, live.ctx.currentTime, 0.02));
+    $("#fields").addEventListener("input", () => { Kit.hideResult(); if (live) play(); }); // les réglages s'entendent tout de suite
+
+    /* ---------- Export WAV (rendu hors temps réel) ---------- */
+    $("#wav").addEventListener("click", () => Kit.run($("#wav"), "Calcul…", async () => {
+      const dur = type.length?.() ?? v("len");
+      if (!dur) throw new Error("rien à générer");
+      const rate = 44100, ctx = new OfflineAudioContext(2, Math.ceil(dur * rate), rate);
+      const master = new GainNode(ctx, { gain: v("vol") / 100 });
+      master.connect(ctx.destination);
+      type.build(ctx, master, dur);
+      // Fondus de 10 ms aux extrémités.
+      master.gain.setValueAtTime(0, 0);
+      master.gain.linearRampToValueAtTime(v("vol") / 100, 0.01);
+      master.gain.setValueAtTime(v("vol") / 100, Math.max(0.01, dur - 0.01));
+      master.gain.linearRampToValueAtTime(0, dur);
+      const buf = await ctx.startRendering();
+      Kit.result(Kit.encodeWav(buf), `${typeName}.wav`, `${Kit.fmtTime(dur)} · 44,1 kHz · stéréo`);
+    }));
+  </script>
+</body>
+</html>
