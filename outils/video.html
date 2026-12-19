@@ -48,7 +48,7 @@
         title: "Dépose une vidéo à recadrer", sub: "Garde un cadre 1:1, 9:16, 4:5 ou 16:9 et choisis sa position.", go: "⌗ Recadrer",
         fields: () => [Kit.seg("ratio", [["1:1", "1:1"], ["9:16", "9:16"], ["4:5", "4:5"], ["16:9", "16:9"]]),
           el("label", { className: "field" }, el("span", {}, "Position ", el("output")), el("input", { id: "pos", type: "range", min: 0, max: 100, value: 50, dataset: { unit: " %" } }))],
-        // shortcut: suppose une vidéo sans rotation (les vidéos de téléphone tournées peuvent être recadrées de travers).
+        // Coordonnées de l'image affichée : Mediabunny applique la rotation avant le recadrage (vérifié sur une vidéo tournée de 90°).
         crop() {
           const [a, b] = Kit.radio("ratio").split(":").map(Number), W = video.videoWidth, H = video.videoHeight, pos = $("#pos").value / 100;
           let width = W, height = (W * b) / a;
