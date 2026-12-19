@@ -3,31 +3,129 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Accueil — ozer</title>
-  <meta name="description" content="ozer : mes outils pratiques et mes skins osu!.">
+  <title>osu! skins — ozer</title>
+  <meta name="description" content="ozer : mes skins osu! en vidéo et à télécharger, et une boîte à outils dans le navigateur.">
   <link rel="icon" href="assets/img/favicon.png">
   <link rel="stylesheet" href="assets/css/style.css">
+  <!-- Les outils étaient sur l'accueil : les anciens liens index.html#cat-… mènent maintenant à la page Outils. -->
+  <script>if (/^#(cat-|favoris)/.test(location.hash)) location.replace("outils/index.html" + location.hash);</script>
 </head>
-<!-- data-root : chemin vers la racine du site depuis cette page -->
 <body data-root="">
   <aside id="sidebar" class="sidebar"></aside>
 
   <div class="page">
     <header id="topbar" class="topbar"></header>
 
-    <main class="content">
-      <h1 class="sr-only">ozer</h1>
-      <div class="row">
-        <a class="btn btn-primary" href="outils/depot.html">⇪ Déposer un fichier</a>
-        <button class="btn" type="button" data-open-search>Chercher un outil <kbd>Ctrl</kbd><kbd>K</kbd></button>
-      </div>
+    <main class="content is-wide">
+      <header class="page-head">
+        <p class="eyebrow">// osu!</p>
+        <h1 class="display">osu! skins</h1>
+        <p class="lead">Mes skins osu! : gameplay en vidéo, captures du menu et des mods, et le fichier .osk à télécharger.</p>
+      </header>
 
-      <!-- Toutes les catégories et leurs outils, générées depuis assets/js/tools.js -->
-      <div data-tool-list="all"></div>
+      <div id="skins" class="skins"></div>
+
+      <!-- Le reste du site : la boîte à outils, dans sa propre section (outils/index.html). -->
+      <section id="outils">
+        <h2 class="section-head">Boîte à outils<small id="tool-count"></small></h2>
+        <p class="lead">Des outils pratiques qui tournent dans le navigateur : images, PDF, vidéo, audio, enregistrement, sons.</p>
+        <div class="row"><a class="btn btn-primary" href="outils/index.html">Voir tous les outils</a></div>
+        <div id="tool-cats" class="grid"></div>
+      </section>
     </main>
   </div>
 
   <script src="assets/js/tools.js"></script>
   <script src="assets/js/app.js"></script>
+  <script>
+    /* Liste des skins : une ligne par skin.
+       Fichiers dans assets/skins/ (noms sans espace ni #) :
+       video = gameplay (MP4 court), menu = capture du menu / liste des beatmaps,
+       mods = capture du menu des mods, image = capture de gameplay, osk = le skin à télécharger.
+       Tout est facultatif : une case manquante affiche « à venir ». */
+    const SKINS = [
+      { name: "--- #z1", video: "assets/skins/z1.mp4", menu: "assets/skins/z1-menu.webp", mods: "assets/skins/z1-mods.webp", image: "assets/skins/z1-image.webp", osk: "assets/skins/z1.osk" },
+      { name: "- z1 dt", video: "assets/skins/z1-dt.mp4", menu: "assets/skins/z1-dt-menu.webp", mods: "assets/skins/z1-dt-mods.webp", image: "assets/skins/z1-dt-image.webp", osk: "assets/skins/z1-dt.osk" },
+      { name: "sekibae's Varv", video: "assets/skins/sekibae-varv.mp4", menu: "assets/skins/sekibae-varv-menu.webp", mods: "assets/skins/sekibae-varv-mods.webp", image: "assets/skins/sekibae-varv-image.webp", osk: "assets/skins/sekibae-varv.osk" },
+    ];
+
+    const make = (tag, props = {}) => Object.assign(document.createElement(tag), props);
+    const placeholder = (text) => make("div", { className: "skin-placeholder", textContent: text });
+    // Une case : média (ou emplacement « à venir » s'il manque ou ne charge pas) + légende.
+    function cell(label, media, missing) {
+      const fig = make("figure", { className: "skin-cell" });
+      if (media) media.addEventListener("error", () => media.replaceWith(placeholder(missing)), { once: true });
+      fig.append(media ?? placeholder(missing), make("figcaption", { textContent: label }));
+      return fig;
+    }
+    function video(skin) {
+      if (!skin.video) return null;
+      const v = make("video", { src: skin.video, muted: true, loop: true, playsInline: true, controls: true, preload: "metadata" });
+      v.setAttribute("aria-label", `Gameplay : ${skin.name}`);
+      v.addEventListener("mouseenter", () => v.play().catch(() => {}));
+      v.addEventListener("mouseleave", () => v.pause());
+      return v;
+    }
+    // Agrandissement : la capture s'affiche au milieu de la page (75 % de l'écran) ; clic ou Échap pour fermer.
+    const zoom = make("dialog", { className: "zoom-dialog" });
+    zoom.setAttribute("aria-label", "Capture agrandie");
+    const zoomImg = make("img", { alt: "" });
+    zoom.append(zoomImg);
+    zoom.addEventListener("click", () => zoom.close());
+    document.body.append(zoom);
+
+    // Capture cliquable : s'agrandit sur place (le lien reste utilisable sans JavaScript).
+    function image(src, alt, missing) {
+      if (!src) return null;
+      const img = make("img", { src, alt, loading: "lazy" });
+      const link = make("a", { className: "zoom-link", href: src, title: "Agrandir" });
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        zoomImg.src = src;
+        zoomImg.alt = alt;
+        zoom.showModal();
+      });
+      link.append(img);
+      img.addEventListener("error", () => link.replaceWith(placeholder(missing)), { once: true });
+      return link;
+    }
+
+    const list = document.getElementById("skins");
+    if (!SKINS.length) list.outerHTML = `<p class="empty">Aucun skin pour l'instant.</p>`;
+    for (const skin of SKINS) {
+      const dl = make("div", { className: "skin-cell skin-dl" });
+      if (skin.osk) {
+        // Le fichier téléchargé garde le vrai nom du skin (avec ses caractères spéciaux).
+        const a = make("a", { className: "btn btn-primary", href: skin.osk, download: `${skin.name}.osk`, textContent: "⬇ Télécharger" });
+        a.setAttribute("aria-label", `Télécharger le skin ${skin.name}`);
+        dl.append(a);
+      } else dl.append(make("span", { className: "skin-placeholder", textContent: ".osk à venir" }));
+
+      const row = make("div", { className: "skin-row" });
+      row.append(
+        cell("Gameplay vidéo", video(skin), "vidéo à venir"),
+        cell("Menu", image(skin.menu, `Menu : ${skin.name}`, "menu à venir"), "menu à venir"),
+        cell("Mods", image(skin.mods, `Menu des mods : ${skin.name}`, "mods à venir"), "mods à venir"),
+        cell("Gameplay image", image(skin.image, `Capture de gameplay : ${skin.name}`, "capture à venir"), "capture à venir"),
+        dl);
+      const section = make("section", { className: "skin" });
+      section.append(make("h2", { className: "skin-name", textContent: skin.name }), row);
+      list.append(section);
+    }
+
+    // Boîte à outils : une carte par catégorie (depuis tools.js), vers sa section de la page Outils.
+    document.getElementById("tool-count").textContent = TOOLS.length;
+    for (const c of CATEGORIES) {
+      const tools = TOOLS.filter((t) => t.cat === c.id);
+      if (!tools.length) continue;
+      const a = make("a", { className: "card-link", href: `outils/index.html#cat-${c.id}` });
+      a.append(make("span", { className: "card-icon", textContent: c.icon }), make("h3", { textContent: c.label }),
+        make("p", { textContent: `${tools.length} · ${tools.slice(0, 3).map((t) => t.name).join(", ")}${tools.length > 3 ? "…" : ""}` }));
+      a.firstChild.setAttribute("aria-hidden", "true");
+      const card = make("article", { className: "card" });
+      card.append(a);
+      document.getElementById("tool-cats").append(card);
+    }
+  </script>
 </body>
 </html>

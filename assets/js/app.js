@@ -32,12 +32,12 @@
       <a class="brand" href="${ROOT}index.html"><img class="brand-mark" src="${ROOT}assets/img/logo.png" alt="" width="34" height="34">ozer</a>
       ${searchBtn()}
       <nav class="side-nav" aria-label="Principal">
-        ${link("index.html", icon("⌂") + "Accueil")}
-        ${link("osu-skins.html", icon("●") + "osu! skins")}
+        ${link("index.html", icon("●") + "osu! skins")}
         <p class="nav-title">// outils</p>
+        ${link("outils/index.html", icon("▦") + "Tous les outils" + `<span class="count">${TOOLS.length}</span>`)}
         ${CATS.map((c) => {
           const n = TOOLS.filter((t) => t.cat === c.id).length;
-          return n ? link(`index.html#cat-${c.id}`, icon(c.icon) + esc(c.label) + `<span class="count">${n}</span>`) : "";
+          return n ? link(`outils/index.html#cat-${c.id}`, icon(c.icon) + esc(c.label) + `<span class="count">${n}</span>`) : "";
         }).join("")}
       </nav>
       <p class="sidebar-foot">fait main · ${new Date().getFullYear()}</p>`;

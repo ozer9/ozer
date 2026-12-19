@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Outils — ozer</title>
+  <meta name="description" content="ozer : boîte à outils dans le navigateur (images, PDF, vidéo, audio, enregistrement, sons, QR code).">
+  <link rel="icon" href="../assets/img/favicon.png">
+  <link rel="stylesheet" href="../assets/css/style.css">
+</head>
+<!-- data-root : chemin vers la racine du site depuis cette page -->
+<body data-root="../">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <header class="page-head">
+        <p class="eyebrow">// outils</p>
+        <h1 class="display">Boîte à outils</h1>
+        <p class="lead">Images, PDF, vidéo, audio, enregistrement et sons : tout est traité dans ton navigateur, rien n'est envoyé.</p>
+        <div class="row">
+          <a class="btn btn-primary" href="depot.html">⇪ Déposer un fichier</a>
+          <button class="btn" type="button" data-open-search>Chercher un outil <kbd>Ctrl</kbd><kbd>K</kbd></button>
+        </div>
+      </header>
+
+      <!-- Toutes les catégories et leurs outils, générées depuis assets/js/tools.js -->
+      <div data-tool-list="all"></div>
+    </main>
+  </div>
+
+  <script src="../assets/js/tools.js"></script>
+  <script src="../assets/js/app.js"></script>
+</body>
+</html>

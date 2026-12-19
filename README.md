@@ -1,6 +1,7 @@
 # ozer
 
-Site personnel statique : une boîte à outils (images, PDF, vidéo, audio, enregistrement, sons, QR code) et mes skins osu!.
+Site personnel statique : d'abord un répertoire de mes skins osu! (l'accueil), et à côté, dans sa propre section,
+une boîte à outils (images, PDF, vidéo, audio, enregistrement, sons, QR code).
 HTML, CSS et JavaScript simples : pas de framework, pas de build, rien à installer.
 Tous les fichiers sont traités dans le navigateur : rien n'est envoyé à un serveur.
 
@@ -8,9 +9,10 @@ Tous les fichiers sont traités dans le navigateur : rien n'est envoyé à un se
 
 ```
 boite-a-outils/
-├── index.html              Accueil : tous les outils par catégorie
-├── osu-skins.html          Mes skins osu! en vidéo (liste SKINS en bas du fichier)
+├── index.html              Accueil : mes skins osu! (liste SKINS en bas du fichier), puis un aperçu des outils
+├── osu-skins.html          Ancienne adresse des skins : redirige vers l'accueil
 ├── outils/                 Une page HTML par outil (44 outils au total)
+│   ├── index.html            Section Outils : tous les outils par catégorie, favoris
 │   ├── depot.html            Dépôt universel : aperçu de 10 types de fichiers
 │   ├── photo.html, image-*.html, gif-*.html          Images et GIF
 │   ├── pdf-*.html                                     PDF (fusion, éditeur, compression, découpage, déverrouillage)
@@ -40,7 +42,7 @@ boite-a-outils/
    tool("images", "mon-outil", "★", "Mon outil", "Ce qu'il fait.", "mon-outil.html"),
    ```
 
-La barre latérale, l'accueil, la recherche et le titre de la page se mettent à jour tout seuls.
+La barre latérale, la page Outils, l'aperçu des outils sur l'accueil, la recherche et le titre de la page se mettent à jour tout seuls.
 Nouvelle catégorie : ajouter une ligne dans `CATEGORIES` (même fichier).
 Les pages à plusieurs variantes (`video.html`, `audio.html`, `generateur.html`, `enregistreur.html`) ont un objet
 `OPS` / `TYPES` / `SRC` dans leur script : une entrée par variante, plus une ligne dans `tools.js` avec le bon `?op=`.
@@ -87,7 +89,7 @@ Il faut une connexion la première fois qu'un de ces outils sert (ensuite le nav
 ## Ajouter un skin osu!
 
 1. Déposer la vidéo (MP4 court, idéalement < 10 Mo) dans `assets/skins/`.
-2. Ajouter une ligne dans la liste `SKINS` en bas de `osu-skins.html` :
+2. Ajouter une ligne dans la liste `SKINS` en bas de `index.html` :
    ```js
    { name: "Mon skin", video: "assets/skins/mon-skin.mp4" },
    ```

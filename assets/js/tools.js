@@ -78,6 +78,6 @@ window.TOOLS = [
 
 /* Pages hors outils, trouvables via la recherche. */
 window.PAGES = [
-  { name: "Accueil", desc: "page d'accueil", href: "index.html" },
-  { name: "osu! skins", desc: "mes skins osu! en vidéo", href: "osu-skins.html" },
+  { name: "osu! skins", desc: "accueil : mes skins osu! en vidéo, à télécharger", href: "index.html" },
+  { name: "Outils", desc: "toute la boîte à outils : images, PDF, vidéo, audio, sons", href: "outils/index.html" },
 ];
