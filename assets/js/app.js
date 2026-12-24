@@ -47,23 +47,16 @@
     topbar.querySelector(".menu-btn").setAttribute("aria-expanded", open);
   };
 
-  /* ---------- Accueil : tags et grille ---------- */
-  const tagLink = (tag, label = tag, on = false) =>
-    `<a class="chip" href="${ROOT}index.html${tag ? `?tag=${encodeURIComponent(tag)}` : ""}"${aria(on)}>${esc(label)}</a>`;
-
+  /* ---------- Accueil : grille, filtrée par ?tag=… (liens des fiches) ---------- */
   if (grid) {
     const tag = params.get("tag") || "";
-    const tags = [...new Set(SKINS.flatMap((s) => s.tags))].sort((a, b) => a.localeCompare(b, "fr"));
-    document.getElementById("tags").innerHTML = tagLink("", "tous", !tag) + tags.map((t) => tagLink(t, t, t === tag)).join("");
-
+    if (tag) document.getElementById("eyebrow").textContent = `// ${tag}`;
     const list = SKINS.filter((s) => !tag || s.tags.includes(tag));
     grid.innerHTML = list.map((s) => `
       <article class="card">
         <a class="card-link" href="${page(s)}">
           <video class="card-media" src="${media(s, "gameplay.mp4")}" poster="${media(s, "gameplay.webp")}" preload="none" muted loop playsinline aria-hidden="true" tabindex="-1"></video>
           <h2>${esc(s.name)}</h2>
-          <p>par ${esc(s.author)}</p>
-          <p>${esc([s.mode, ...s.tags].join(" · "))}</p>
         </a>
       </article>`).join("") || `<p class="empty">Aucun skin avec le tag « ${esc(tag)} ».</p>`;
     // Survol (ou focus clavier) d'une carte : son gameplay se lance.
@@ -89,14 +82,11 @@
         <a class="zoom-link" href="${media(s, file)}" title="Agrandir"><img src="${media(s, file)}" alt="${esc(`${label} : ${s.name}`)}"></a>
         <figcaption>${label}</figcaption>
       </figure>`;
-    // Date lue en UTC : sinon elle recule d'un jour à l'ouest de Greenwich.
-    const added = new Date(s.added).toLocaleDateString("fr", { dateStyle: "long", timeZone: "UTC" });
-    const infos = [["Auteur", s.author], ["Mode", s.mode], ["Taille", s.size], ["Ajouté le", added]].filter(([, v]) => v);
     sheet.innerHTML = `
       <header class="page-head">
         <p class="eyebrow">// skin</p>
         <h1 class="display">${esc(s.name)}</h1>
-        <div class="chips">${s.tags.map((t) => tagLink(t)).join("")}</div>
+        <div class="chips">${s.tags.map((t) => `<a class="chip" href="${ROOT}index.html?tag=${encodeURIComponent(t)}">${esc(t)}</a>`).join("")}</div>
       </header>
       <div class="skin-main">
         <figure class="skin-cell">
@@ -104,8 +94,7 @@
           <figcaption>Gameplay vidéo</figcaption>
         </figure>
         <div class="skin-info">
-          <dl>${infos.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
-          ${s.size ? `<a class="btn btn-primary" href="${media(s, "skin.osk")}" download="${esc(s.name)}.osk">⬇ Télécharger</a>` : ""}
+          ${s.osk !== false ? `<a class="btn btn-primary" href="${media(s, "skin.osk")}" download="${esc(s.name)}.osk">⬇ Télécharger</a>` : ""}
           ${s.source ? `<a class="btn" href="${esc(s.source)}" rel="noopener">Page d'origine ↗</a>` : ""}
         </div>
       </div>
@@ -152,7 +141,7 @@
 
   function search() {
     const q = norm(input.value.trim());
-    const hits = SKINS.filter((s) => norm([s.name, s.author, s.mode, ...s.tags].join(" ")).includes(q));
+    const hits = SKINS.filter((s) => norm([s.name, s.author, ...s.tags].join(" ")).includes(q));
     results.innerHTML = hits.map((s) => `<li><a href="${page(s)}">${esc(s.name)}<small>${esc(s.author)}</small></a></li>`).join("")
       || `<li class="empty">Aucun résultat</li>`;
   }

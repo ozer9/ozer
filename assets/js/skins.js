@@ -7,14 +7,13 @@
    gameplay.mp4 (court), gameplay.webp, menu.webp, mods.webp, skin.osk
 
    - id     : nom du dossier et adresse de la fiche (lettres, chiffres, tirets)
-   - author : créateur du skin (ligne Author du skin.ini)
+   - author : créateur du skin (ligne Author du skin.ini), affiché dans la recherche
    - source : page d'origine du skin (facultatif)
-   - size   : taille du .osk. Sans size, pas de bouton Télécharger :
-              à utiliser quand le créateur n'a pas donné son accord.
-   - added  : date d'ajout, AAAA-MM-JJ
+   - osk    : false pour retirer le bouton Télécharger (facultatif),
+              quand le créateur n'a pas donné son accord
    ========================================================= */
 window.SKINS = [
-  { id: "z1", name: "--- #z1", author: "osu! skin mixer (rednir)", mode: "osu!", tags: ["minimal", "bleu"], size: "8,8 Mo", added: "2026-12-07" },
-  { id: "z1-dt", name: "- z1 dt", author: "osu! skin mixer (rednir)", mode: "osu!", tags: ["minimal", "blanc", "DT"], size: "6,9 Mo", added: "2026-12-07" },
-  { id: "sekibae-varv", name: "sekibae's Varv", author: "sekibae", mode: "osu!", tags: ["anime", "bleu"], size: "12,4 Mo", added: "2026-12-07" },
+  { id: "z1", name: "--- #z1", author: "osu! skin mixer (rednir)", tags: ["minimal", "bleu"] },
+  { id: "z1-dt", name: "- z1 dt", author: "osu! skin mixer (rednir)", tags: ["minimal", "blanc", "DT"] },
+  { id: "sekibae-varv", name: "sekibae's Varv", author: "sekibae", tags: ["anime", "bleu"] },
 ];

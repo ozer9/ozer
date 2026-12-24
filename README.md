@@ -1,12 +1,12 @@
 # ozer
 
-Répertoire de skins osu! : gameplay en vidéo, captures, informations et téléchargement.
+Répertoire de skins osu! : gameplay en vidéo, captures et téléchargement.
 HTML, CSS et JavaScript simples : pas de framework, pas de build, aucune dépendance.
 
 ## Arborescence
 
 ```
-├── index.html          Accueil : grille des skins, filtre par tag (?tag=…)
+├── index.html          Accueil : grille des skins (?tag=… : filtrée, depuis les tags des fiches)
 ├── skin.html           Fiche d'un skin (?id=…)
 ├── 404.html            Page introuvable ; les anciennes adresses /outils/… mènent à l'accueil
 ├── osu-skins.html      Ancienne adresse des skins : redirige vers l'accueil
@@ -24,13 +24,13 @@ HTML, CSS et JavaScript simples : pas de framework, pas de build, aucune dépend
    `gameplay.mp4` (court, idéalement < 5 Mo), `gameplay.webp`, `menu.webp`, `mods.webp` et `skin.osk`.
 2. Ajouter une ligne dans `assets/js/skins.js` :
    ```js
-   { id: "mon-skin", name: "Mon skin", author: "Son créateur", source: "https://…", mode: "osu!", tags: ["minimal"], size: "8,8 Mo", added: "2026-12-24" },
+   { id: "mon-skin", name: "Mon skin", author: "Son créateur", source: "https://…", tags: ["minimal"] },
    ```
 
 La grille, la fiche, le menu, les tags et la recherche se mettent à jour tout seuls.
 Sur la fiche, un média absent affiche « à venir ».
 
-**Skin d'un autre créateur :** ne pas héberger le `.osk` sans son accord. Dans ce cas, ne pas mettre `size`
+**Skin d'un autre créateur :** ne pas héberger le `.osk` sans son accord. Dans ce cas, mettre `osk: false`
 (le bouton Télécharger disparaît) et renseigner `source` (lien vers la page d'origine).
 
 ## Voir le site en local
