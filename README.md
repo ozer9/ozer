@@ -43,6 +43,10 @@ puis http://localhost:8000
 
 ## Mettre en ligne
 
+**À chaque modification de `style.css`, `app.js` ou `skins.js`**, augmenter le numéro `?v=2` dans `index.html`,
+`skin.html` et `404.html` (le même partout). Sinon, pendant 10 minutes, un navigateur peut mélanger la nouvelle page
+et l'ancien script, et afficher un accueil vide.
+
 GitHub Pages publie la branche `main`. Limite : environ 1 Go pour le site, soit à peu près 70 skins de 14 Mo.
 
 ## Ancienne boîte à outils
