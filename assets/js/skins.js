@@ -16,4 +16,5 @@ window.SKINS = [
   { id: "z1", name: "--- #z1", author: "osu! skin mixer (rednir)", tags: ["minimal", "bleu"] },
   { id: "z1-dt", name: "- z1 dt", author: "osu! skin mixer (rednir)", tags: ["minimal", "blanc", "DT"] },
   { id: "sekibae-varv", name: "sekibae's Varv", author: "sekibae", tags: ["anime", "bleu"] },
+  { id: "solace", name: "_• solace", author: "sofram, irohari", tags: ["minimal", "pastel"] },
 ];
