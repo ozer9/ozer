@@ -55,7 +55,7 @@
     grid.innerHTML = list.map((s) => `
       <article class="card">
         <a class="card-link" href="${page(s)}">
-          <video class="card-media" src="${media(s, "gameplay.mp4")}" poster="${media(s, "gameplay.webp")}" preload="none" muted loop playsinline aria-hidden="true" tabindex="-1"></video>
+          <video class="card-media" src="${media(s, "gameplay.mp4")}" poster="${media(s, "poster.webp")}" preload="none" muted loop playsinline aria-hidden="true" tabindex="-1"></video>
           <h2>${esc(s.name)}</h2>
         </a>
       </article>`).join("") || `<p class="empty">Aucun skin avec le tag « ${esc(tag)} ».</p>`;
@@ -90,7 +90,7 @@
       </header>
       <div class="skin-main">
         <figure class="skin-cell">
-          <video src="${media(s, "gameplay.mp4")}" poster="${media(s, "gameplay.webp")}" muted loop playsinline controls preload="metadata" aria-label="${esc(`Gameplay : ${s.name}`)}"></video>
+          <video src="${media(s, "gameplay.mp4")}" poster="${media(s, "poster.webp")}" muted loop playsinline controls preload="metadata" aria-label="${esc(`Gameplay : ${s.name}`)}"></video>
           <figcaption>Gameplay vidéo</figcaption>
         </figure>
         <div class="skin-info">

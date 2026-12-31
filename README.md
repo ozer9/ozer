@@ -21,7 +21,7 @@ HTML, CSS et JavaScript simples : pas de framework, pas de build, aucune dépend
 ## Ajouter un skin
 
 1. Créer le dossier `assets/skins/mon-skin/` (lettres, chiffres et tirets) et y déposer :
-   `gameplay.mp4` (court, idéalement < 5 Mo), `gameplay.webp`, `menu.webp`, `mods.webp` et `skin.osk`.
+   `gameplay.mp4` (court, idéalement < 5 Mo), `poster.webp` (image tirée de la vidéo), `gameplay.webp`, `menu.webp`, `mods.webp` et `skin.osk`.
 2. Ajouter une ligne dans `assets/js/skins.js` :
    ```js
    { id: "mon-skin", name: "Mon skin", author: "Son créateur", source: "https://…", tags: ["minimal"] },

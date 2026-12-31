@@ -4,7 +4,7 @@
    se construisent tout seuls à partir d'ici, dans cet ordre.
 
    Fichiers à déposer dans assets/skins/<id>/ :
-   gameplay.mp4 (court), gameplay.webp, menu.webp, mods.webp, skin.osk
+   gameplay.mp4 (court), poster.webp (image de la vidéo), gameplay.webp, menu.webp, mods.webp, skin.osk
 
    - id     : nom du dossier et adresse de la fiche (lettres, chiffres, tirets)
    - author : créateur du skin (ligne Author du skin.ini), affiché dans la recherche
@@ -17,4 +17,5 @@ window.SKINS = [
   { id: "z1-dt", name: "- z1 dt", author: "osu! skin mixer (rednir)", tags: ["minimal", "blanc", "DT"] },
   { id: "sekibae-varv", name: "sekibae's Varv", author: "sekibae", tags: ["anime", "bleu"] },
   { id: "solace", name: "_• solace", author: "sofram, irohari", tags: ["minimal", "pastel"] },
+  { id: "hannya-v2", name: "般若 Hannya v2 (numbered)", author: "SpicyKiwi33 x Fry_", tags: ["japonais", "rouge"] },
 ];
