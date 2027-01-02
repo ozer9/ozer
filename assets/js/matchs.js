@@ -301,7 +301,7 @@
     settings.replaceChildren(
       el("p", { className: "eyebrow" }, "// suivi"),
       el("h2", {}, "Tournois suivis"),
-      ...state.tournaments.map(tournamentCard),
+      el("div", { className: "match-tours" }, state.tournaments.map(tournamentCard)),
       el("div", { className: "match match-tools" },
         fold("addT", "Ajouter un tournoi", form(({ url }) => addTournament(url),
           field("Lien de la main sheet", { name: "url", type: "url", required: true, placeholder: "https://docs.google.com/spreadsheets/d/…" }),
