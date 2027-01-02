@@ -66,6 +66,7 @@
       const ignored = t.reserve ? [] : res.reserves.map(Sheets.norm);
       const matches = Sheets.mergeMatches(t.matches.filter((m) => !ignored.includes(Sheets.norm(m.us))), res.matches, now);
       Object.assign(t, {
+        rosters: Sheets.findRosters(book.tabs, matches.filter((m) => !m.lobby).flatMap((m) => [m.us, m.opp])),
         name: book.title, teams: res.teams, reserves: res.reserves, matches, pools: res.pools, found: res.matches.length, hasSchedule: res.hasSchedule, status: res.status,
         sides: res.teams.length ? [] : res.sides, guess: res.guess, okAt: now, error: null,
       });
@@ -211,6 +212,57 @@
     fetching = false;
   }
 
+  /* ---------- Équipes ---------- */
+  const PLAYERS = "matchs-osu-joueurs"; // numéros de profil déjà trouvés
+  let profiles = {};
+  try { profiles = JSON.parse(localStorage.getItem(PLAYERS)) || {}; } catch { /* redemandés */ }
+
+  function showAvatar(box) {
+    const id = profiles[box.dataset.player];
+    if (!id) return;
+    box.href = `https://osu.ppy.sh/users/${id}`;
+    const face = box.querySelector(".match-face");
+    if (!face.firstChild) face.append(el("img", { src: `https://a.ppy.sh/${id}`, alt: "", loading: "lazy", onerror: (e) => e.target.remove() }));
+  }
+
+  /** À l'ouverture : les liens des profils sont dans la version web de la sheet. Sans réponse, les noms restent sans photo. */
+  async function loadProfiles(t, rosters) {
+    const gids = new Set(rosters.filter((r) => r.players.some(([name]) => !profiles[Sheets.norm(name)])).map((r) => r.gid));
+    for (const gid of gids) {
+      try { Object.assign(profiles, await Sheets.playerIds(t.id, gid)); } catch { continue; }
+      try { localStorage.setItem(PLAYERS, JSON.stringify(profiles)); } catch { /* gardés jusqu'à la fermeture de la page */ }
+    }
+    page.querySelectorAll("[data-player]").forEach(showAvatar);
+  }
+
+  function teamBox(name, color, roster) {
+    const player = ([pseudo, rank, role]) => {
+      const a = link(`https://osu.ppy.sh/users/@${encodeURIComponent(pseudo)}`, "");
+      a.append(el("span", { className: "match-face" }), el("span", {}, el("b", {}, pseudo),
+        el("small", {}, [rank && `#${rank.toLocaleString("fr-FR")}`, role === "c" && "capitaine"].filter(Boolean).join(" · "))));
+      a.dataset.player = Sheets.norm(pseudo);
+      showAvatar(a);
+      return el("li", {}, a);
+    };
+    const main = roster && roster.players.filter((p) => p[2] !== "r"), bench = roster && roster.players.filter((p) => p[2] === "r");
+    return el("section", { className: `match-team match-${color}` },
+      el("h3", {}, name),
+      soft([color === "red" ? "Équipe rouge" : "Équipe bleue", roster && roster.seed && `seed ${roster.seed}`].filter(Boolean).join(" · ")),
+      roster ? el("ul", {}, main.map(player)) : soft("Joueurs pas trouvés dans la sheet."),
+      bench && bench.length > 0 && [soft("Réserves"), el("ul", {}, bench.map(player))]);
+  }
+
+  /** Les deux équipes du match, rouge à gauche. Rien si la sheet ne liste les joueurs d'aucune des deux (tournoi 1v1…). */
+  function teamsFold(key, t, m) {
+    const roster = (name) => (t.rosters || {})[Sheets.norm(name)];
+    const sides = m.red ? [m.us, m.opp] : [m.opp, m.us];
+    const rosters = sides.map(roster).filter(Boolean);
+    if (m.lobby || !rosters.length) return null;
+    const d = fold(`teams${key}`, "Équipes", el("div", { className: "match-teams" }, teamBox(sides[0], "red", roster(sides[0])), teamBox(sides[1], "blue", roster(sides[1]))));
+    d.addEventListener("toggle", () => { if (d.open) loadProfiles(t, rosters); });
+    return d;
+  }
+
   /** Numéro de la map, copié d'un clic. */
   function copyId(id) {
     const b = el("button", { type: "button", className: "match-id", title: "Copier l'ID de la map", onclick: async () => {
@@ -274,6 +326,7 @@
       el("p", { className: "chips" },
         m.mp && Object.assign(link(m.mp, "Lobby du match ↗"), { className: "chip" }),
         Object.assign(link(Sheets.sheetUrl(t.id, m.gid), "Ouvrir la sheet ↗"), { className: "chip" }))),
+      t && teamsFold(key, t, m),
       t && poolList(key, t, m.round),
       fold(`fix${key}`, "Corriger l'horaire",
         form(({ when }) => {

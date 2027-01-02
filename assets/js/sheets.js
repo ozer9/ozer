@@ -46,14 +46,19 @@
     return rows;
   }
 
+  /** Décode &amp; et compagnie, sans exécuter de HTML. */
+  function decode(html) {
+    const el = document.createElement("textarea");
+    el.innerHTML = html;
+    return el.value;
+  }
+
   /** La liste des onglets vient de la vue publique de la sheet (format non documenté par Google). */
   function parseTabs(html) {
     const text = (s) => JSON.parse(`"${s.replace(/\\x([0-9a-f]{2})/gi, "\\u00$1").replace(/\\(['/])/g, "$1")}"`);
     const tabs = [...html.matchAll(/items\.push\(\{name: "((?:[^"\\]|\\.)*)", pageUrl: "[^"]*?gid(?:=|\\x3d)(\d+)/g)]
       .map((m) => ({ name: text(m[1]), gid: +m[2] }));
-    const el = document.createElement("textarea"); // décode &amp; et compagnie, sans exécuter de HTML
-    el.innerHTML = (html.match(/<title>([^<]*)/) || [])[1] || "";
-    return { title: clean(el.value).replace(/ - Google \S+$/, "").replace(/\s*[-|·]*\s*main ?sheet\s*$/i, "").trim(), tabs };
+    return { title: clean(decode((html.match(/<title>([^<]*)/) || [])[1] || "")).replace(/ - Google \S+$/, "").replace(/\s*[-|·]*\s*main ?sheet\s*$/i, "").trim(), tabs };
   }
 
   async function download(id) {
@@ -123,6 +128,7 @@
 
     // Un titre décoratif collé à gauche (« ⬢ », « |။|| ») fait partie de la colonne de l'équipe.
     const decor = (c) => c && !/[\p{L}\p{N}#]/u.test(c);
+    h.blueFirst = /blue|blau|bleu/i.test(row.find((c) => SIDE.test(c)) || "");
     h.sides = row.map((c, i) => (SIDE.test(c) ? [decor(row[i - 1]) ? i - 1 : i, span(row, i)[1]] : null)).filter(Boolean);
     const ids = row.map((c, i) => (ID.test(c) ? i : -1)).filter((i) => i >= 0);
     const id = ids.find((i) => !/^#$/.test(row[i])) ?? ids[0];
@@ -304,6 +310,9 @@
     return sides;
   }
 
+  const TEAM = /^(teams?|(team|nazwa) ?names?|nazwa teamu|dru[żz]yna|region|隊伍名稱)$/i; // colonne du nom de l'équipe
+  const CAPTAIN = /^(team )?(captain|capitaine|capit[aáà]n|capitano|kapitan|leader)$/i;
+  const PLAYER = /^(player|joueur|jugador|jogador|gracz|spieler|giocatore|member|membre|p) ?#?\d+$/i;
   const RESERVE = /^(r[ée]serves?|r[ée]servistes?|sub(stitute)?s?|backups?|bench|alternates?) ?#?\d*$/i; // colonne de remplaçants
 
   /**
@@ -318,7 +327,7 @@
     tabs.filter((t) => isTeamTab(t.name)).forEach((tab) => {
       let head = null, bench = [];
       tab.rows.forEach((row, r) => {
-        const i = row.findIndex((c) => /^(teams?|(team|nazwa) ?names?|nazwa teamu|dru[żz]yna|region|隊伍名稱)$/i.test(clean(c)));
+        const i = row.findIndex((c) => TEAM.test(clean(c)));
         if (i >= 0) {
           const titles = row.map(clean);
           head = span(titles, i);
@@ -341,6 +350,49 @@
     });
     teams.forEach((_, k) => reserves.delete(k));
     return { teams: [...teams.values()], reserves: [...reserves.values()], guess };
+  }
+
+  /**
+   * Composition des équipes demandées : { nom normalisé: { seed, gid, players: [[pseudo, rang, rôle]] } }, rôle « c » capitaine, « r » réserve.
+   * shortcut: lit les listes « une équipe par ligne, une colonne par joueur » ; à étendre si un tournoi suivi liste ses joueurs autrement.
+   */
+  function findRosters(tabs, names) {
+    const wanted = new Set(names.map(norm)), rosters = {};
+    tabs.filter((t) => isTeamTab(t.name)).forEach((tab) => {
+      let h = null;
+      tab.rows.forEach((raw, r) => {
+        const row = raw.map(clean);
+        const i = row.findIndex((c) => TEAM.test(c));
+        if (i >= 0) {
+          const seed = row.findIndex((c) => /^seed$/i.test(c));
+          h = { team: span(row, i), seed: seed >= 0 && span(row, seed), players: [] };
+        }
+        // Les titres des joueurs sont parfois une ligne sous celui de l'équipe.
+        if (h && !h.players.length) {
+          h.players = row.flatMap((c, j) => (CAPTAIN.test(c) || PLAYER.test(c) || RESERVE.test(c) ? [[span(row, j), CAPTAIN.test(c) ? "c" : RESERVE.test(c) ? "r" : ""]] : []));
+        }
+        if (!h || i >= 0) return;
+        const key = filled(row, ...h.team).map(norm).find((k) => wanted.has(k));
+        if (!key || rosters[key]) return;
+        const below = (tab.rows[r + 1] || []).map(clean);
+        const players = h.players.flatMap(([cols, role]) => {
+          const [name, ...rest] = filled(row, ...cols);
+          // Le rang est à côté du pseudo (« 17155 ») ou juste dessous (« #16,941 // @discord »).
+          const rank = [...rest, ...filled(below, ...cols)].map((c) => (c.match(/^#?\s?(\d[\d\s,.]*)(?![\w:])/) || [])[1]).find(Boolean);
+          return name ? [[name, rank ? +rank.replace(/\D/g, "") : null, role]] : [];
+        });
+        if (players.length) rosters[key] = { seed: (h.seed && filled(row, ...h.seed)[0]) || null, gid: tab.gid, players };
+      });
+    });
+    return rosters;
+  }
+
+  /** Numéros de profil osu! : la version web de l'onglet garde le lien de chaque joueur, pas l'export CSV. */
+  async function playerIds(id, gid) {
+    const html = await get(`${SHEETS}${id}/htmlview/sheet?headers=true&gid=${gid}`);
+    const ids = {};
+    for (const [, user, name] of html.matchAll(/osu\.ppy\.sh\/u(?:sers)?\/(\d+)[^>]*>(?:<[^>]+>)*([^<]+)/g)) ids[norm(decode(name))] = +user;
+    return ids;
   }
 
   function findMatches(schedule, names, { now, zone = null }) {
@@ -366,7 +418,7 @@
       const group = /^group\b/i.test(r.label) ? r.label.replace(/group/i, "Groupe") : "";
       const m = {
         key: [tab.name, round || r.label, r.id || norm(opp)].join("|"),
-        gid: tab.gid, round, id: r.id, us: clean(who), opp: clean(opp), lobby: h.lobby, raw: r.when,
+        gid: tab.gid, round, id: r.id, us: clean(who), opp: clean(opp), red: (us === 0) !== h.blueFirst, lobby: h.lobby, raw: r.when,
         title: [round ? roundName(round) : clean(r.label) || tab.name, group].filter(Boolean).join(", "),
         ref: text("ref"), stream: text("stream"), cast: text("cast"),
         ...parseWhen(r.when, zone ?? r.zone, style, now),
@@ -527,7 +579,7 @@
     return matches.filter((m) => isLive(m, now));
   }
 
-  const api = { roundName, download, analyse, mergeMatches, isLive, sheetUrl, sheetId, parseCsv, parseWhen, dateStyle, readSchedule, sidesOf, findTeams, zoneOf, norm, isTeamTab };
+  const api = { roundName, findRosters, playerIds, download, analyse, mergeMatches, isLive, sheetUrl, sheetId, parseCsv, parseWhen, dateStyle, readSchedule, sidesOf, findTeams, zoneOf, norm, isTeamTab };
   if (typeof module === "object") module.exports = api; // tests
   else window.Sheets = api;
 })();
