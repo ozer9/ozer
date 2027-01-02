@@ -302,7 +302,7 @@
       el("p", { className: "eyebrow" }, "// suivi"),
       el("h2", {}, "Tournois suivis"),
       el("div", { className: "match-tours" }, state.tournaments.map(tournamentCard)),
-      el("div", { className: "match match-tools" },
+      el("div", { className: "match-options" }, el("p", { className: "eyebrow" }, "// outils"), el("h2", {}, "Options"), el("div", { className: "match match-tools" },
         fold("addT", "Ajouter un tournoi", form(({ url }) => addTournament(url),
           field("Lien de la main sheet", { name: "url", type: "url", required: true, placeholder: "https://docs.google.com/spreadsheets/d/…" }),
           btn("Ajouter le tournoi", null, true))),
@@ -323,7 +323,7 @@
           soft("Ce lien contient ton pseudo et tes tournois, pas tes corrections ni les matchs ajoutés à la main."),
           btn("Copier le lien", async () => {
             try { await navigator.clipboard.writeText(shareLink()); say("Lien copié."); } catch { prompt("Copie ce lien :", shareLink()); }
-          }))));
+          })))));
     page.querySelectorAll("details").forEach((d) => { d.open = open.has(d.dataset.key); });
   }
 
