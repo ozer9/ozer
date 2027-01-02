@@ -333,7 +333,7 @@ a.chip:hover { border-color: var(--accent-2); color: var(--text); }
 /* Barre d'options : onglets côte à côte ; le formulaire ouvert occupe toute la largeur, sous les onglets. */
 .match-tools { --cols: 4; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); align-items: start; margin-bottom: 32px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
 .match-tools[hidden] { display: none; }
-.match-tools summary { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 46px; padding: 6px 10px; border-radius: 14px; color: #a9c4b6; font-weight: 600; font-size: 14px; line-height: 1.25; list-style: none; cursor: pointer; transition: background var(--fade-duration) var(--fade-ease); }
+.match-tools summary { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 46px; padding: 6px 10px; border-radius: 14px; color: #8faa9c; font-weight: 600; font-size: 15px; line-height: 1.25; list-style: none; cursor: pointer; transition: background var(--fade-duration) var(--fade-ease); }
 .match-tools summary::-webkit-details-marker { display: none; }
 .match-tools summary:hover { background: var(--panel-2); color: var(--text); }
 .match-tools [open] > summary { background: var(--mint); color: var(--bg); }
