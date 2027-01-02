@@ -10,6 +10,8 @@
   const STORE = "matchs-osu";
   const EVERY = 15 * 60e3;
   const root = document.getElementById("matchs");
+  const settings = document.getElementById("matchs-side");
+  const page = root.closest("main");
 
   /* ---------- Réglages ---------- */
   const empty = () => ({ pseudo: "", tournaments: [], manual: [] });
@@ -155,7 +157,6 @@
   const status = el("p", { className: "match-status", role: "status" });
   const alertBox = el("div", { role: "alert" });
   const list = el("div", { className: "match-list" });
-  const settings = el("div", { className: "match-settings" });
   function say(text, bad) {
     status.textContent = bad ? "" : text;
     alertBox.replaceChildren(...(bad ? [warn(text)] : []));
@@ -204,7 +205,7 @@
 
   function zoneSelect(t) {
     const s = el("select", { onchange: () => reread(t, { zone: s.value === "" ? null : s.value === "local" ? "local" : +s.value }) },
-      el("option", { value: "" }, "Celui de la sheet (UTC si rien n'est écrit)"),
+      el("option", { value: "" }, "Automatique (UTC par défaut)"),
       el("option", { value: "local" }, `Mon heure (${myZone})`),
       Array.from({ length: 26 }, (_, i) => i - 11).map((h) => el("option", { value: h * 60 }, `UTC${h < 0 ? "−" : "+"}${Math.abs(h)}`)));
     s.value = t.zone ?? "";
@@ -223,18 +224,18 @@
     const known = t.teams && t.teams.length;
     return el("div", { className: "match" },
       el("p", {}, link(Sheets.sheetUrl(t.id), t.name || "Sheet en attente de lecture")),
-      soft([known && `Équipe ou joueur : ${t.teams.join(", ")}`, t.okAt && `lu ${short(t.okAt)}`].filter(Boolean).join(" · ")),
+      known && soft(t.teams.join(", ")),
+      t.error && t.okAt && soft(`Dernière lecture réussie : ${short(t.okAt)}`),
       t.error && warn(t.error),
       t.okAt && !t.hasSchedule && soft("Pas encore de planning reconnu dans cette sheet. Tu peux ajouter tes matchs à la main."),
       t.okAt && !known && warn(t.guess ? `Ton équipe est peut-être « ${t.guess} ». Vérifie et valide.` : `L'équipe de « ${state.pseudo} » n'a pas été trouvée dans cette sheet.`),
       t.okAt && !known && teamPicker(t),
       t.okAt && known && t.hasSchedule && !t.matches.length && soft("Pas de prochain match prévu."),
       fold(`zone${t.id}`, "Réglages de ce tournoi", zoneSelect(t),
-        known && el("div", { className: "row" }, btn("Changer d'équipe", () => {
+        el("div", { className: "row" }, known && btn("Changer d'équipe", () => {
           const team = prompt("Nom exact de ton équipe dans la sheet (vide : recherche automatique)", t.teams[0]);
           if (team !== null) reread(t, { team: team.trim() });
-        })),
-        el("div", { className: "row" }, btn("Ne plus suivre", () => {
+        }), btn("Ne plus suivre", () => {
           if (!confirm(`Ne plus suivre ${t.name || "ce tournoi"} ?`)) return;
           state.tournaments = state.tournaments.filter((x) => x !== t);
           save();
@@ -253,11 +254,15 @@
     btn("Voir mes matchs", null, true)),
     soft("Pas de compte ni de connexion osu!. Tes réglages restent dans ce navigateur, et les sheets sont lues directement chez Google.")));
     settings.replaceChildren();
+    settings.hidden = true;
+    page.classList.remove("with-side");
   }
 
   function render() {
     if (!state.pseudo) return renderWelcome();
-    const open = new Set([...root.querySelectorAll("details[open]")].map((d) => d.dataset.key));
+    settings.hidden = false;
+    page.classList.add("with-side");
+    const open = new Set([...page.querySelectorAll("details[open]")].map((d) => d.dataset.key));
     const now = Date.now();
     state.manual = state.manual.filter((m) => Sheets.isLive(m, now));
     const matches = [...state.tournaments.flatMap((t) => t.matches.map((m) => [m, t])), ...state.manual.map((m) => [m, null])]
@@ -266,14 +271,15 @@
     const next = matches.findIndex(([m]) => m.start !== null);
     const late = state.tournaments.filter((t) => t.error && t.matches.length);
     list.replaceChildren(
-      ...state.tournaments.filter((t) => t.okAt && !t.teams.length).map((t) => warn(`${t.name} : choisis ton équipe dans « Tournois suivis », plus bas.`)),
+      ...state.tournaments.filter((t) => t.okAt && !t.teams.length).map((t) => warn(`${t.name} : choisis ton équipe dans « Tournois suivis ».`)),
       ...(late.length ? [warn(`Horaires peut-être périmés pour : ${late.map((t) => t.name).join(", ")}.`)] : []),
       ...(matches.length ? matches.map(([m, t], i) => matchCard(m, t, i === next)) : [el("p", { className: "empty" }, "Aucun match à venir pour le moment.")]));
 
     settings.replaceChildren(
+      el("p", { className: "eyebrow" }, "// suivi"),
       el("h2", {}, "Tournois suivis"),
       ...state.tournaments.map(tournamentCard),
-      el("div", { className: "match" },
+      el("div", { className: "match match-tools" },
         fold("addT", "Ajouter un tournoi", form(({ url }) => addTournament(url),
           field("Lien de la main sheet", { name: "url", type: "url", required: true, placeholder: "https://docs.google.com/spreadsheets/d/…" }),
           btn("Ajouter le tournoi", null, true))),
@@ -295,17 +301,17 @@
           btn("Copier le lien", async () => {
             try { await navigator.clipboard.writeText(shareLink()); say("Lien copié."); } catch { prompt("Copie ce lien :", shareLink()); }
           }))));
-    root.querySelectorAll("details").forEach((d) => { d.open = open.has(d.dataset.key); });
+    page.querySelectorAll("details").forEach((d) => { d.open = open.has(d.dataset.key); });
   }
 
   /* ---------- Démarrage ---------- */
-  root.append(el("div", { className: "match-bar" }, status, btn("Actualiser", () => { if (!waiting) refresh(); })), alertBox, list, settings);
+  root.append(el("div", { className: "match-bar" }, status, btn("Actualiser", () => { if (!waiting) refresh(); })), alertBox, list);
   importLink();
   render();
   refresh();
 
   // Ne pas redessiner la page pendant une saisie.
-  const typing = () => root.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName);
+  const typing = () => page.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName);
   const poll = () => {
     if (!document.hidden && !typing() && !waiting && Date.now() - lastTry > EVERY) refresh();
   };

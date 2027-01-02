@@ -34,8 +34,7 @@
       <a href="${ROOT}matchs.html"${aria(document.getElementById("matchs"))}>${icon("◷")}Mes matchs osu!</a>
       <p class="nav-title">// skins</p>
       ${SKINS.map((s) => `<a href="${page(s)}"${aria(s === current)}>${icon("●")}<span class="name">${esc(s.name)}</span></a>`).join("")}
-    </nav>
-    <p class="sidebar-foot">fait main · ${new Date().getFullYear()}</p>`;
+    </nav>`;
 
   /* ---------- Barre du haut ---------- */
   const topbar = document.getElementById("topbar");
