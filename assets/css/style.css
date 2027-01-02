@@ -331,14 +331,17 @@ a.chip:hover { border-color: var(--accent-2); color: var(--text); }
 .field { display: block; margin: 0 0 14px; font-size: 14px; }
 .field input, .field select { display: block; width: 100%; margin-top: 5px; padding: 10px 12px; background: var(--bg-deep); border: 1px solid #5b7468; border-radius: 10px; color: var(--text); font-size: 16px; }
 .match-maps { margin: 0; padding: 0; list-style: none; font-size: 14px; }
-.match-maps li { display: grid; grid-template-columns: 76px 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line-soft); }
+.match-maps li { display: grid; grid-template-columns: 76px 40px 84px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line-soft); }
 .match-cover { height: 44px; overflow: hidden; border-radius: 8px; background: var(--bg-deep); }
 .match-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .match-maps b { color: var(--accent-2); }
+.match-id { padding: 5px 0; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; color: var(--muted); font: 13px var(--font-mono); text-align: center; cursor: pointer; }
+.match-id:hover { border-color: var(--accent-2); color: var(--accent); }
 @media (max-width: 600px) { /* titre sous le code de la map */
-  .match-maps li { grid-template-columns: 76px minmax(0, 1fr) auto; row-gap: 0; }
+  .match-maps li { grid-template-columns: 76px 40px 84px 1fr; row-gap: 4px; }
   .match-cover { grid-row: 1 / 3; }
-  .match-maps a { grid-area: 2 / 2 / 3 / 4; }
+  .match-maps a { grid-area: 2 / 2 / 3 / 5; }
+  .match-maps li > :last-child { text-align: right; }
 }
 
 /* Grand écran : tournois et formulaires à gauche, à hauteur du titre ; ils restent visibles pendant le défilement. */

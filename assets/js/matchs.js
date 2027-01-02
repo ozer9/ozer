@@ -200,13 +200,23 @@
     fetching = false;
   }
 
+  /** Numéro de la map, copié d'un clic. */
+  function copyId(id) {
+    const b = el("button", { type: "button", className: "match-id", title: "Copier l'ID de la map", onclick: async () => {
+      try { await navigator.clipboard.writeText(id); } catch { prompt("Copie cet ID :", id); return; }
+      b.textContent = "Copié";
+      setTimeout(() => { b.textContent = id; }, 1200);
+    } }, id);
+    return b;
+  }
+
   function poolList(key, pool) {
     const d = fold(`pool${key}`, `Mappool (${pool.maps.length} maps${pool.bo ? `, BO${pool.bo}` : ""})`,
       el("ul", { className: "match-maps" }, pool.maps.map(([slot, title, sr, id]) => {
         const box = el("span", { className: "match-cover" });
         box.dataset.map = id;
         showCover(box);
-        return el("li", {}, box, el("b", {}, slot), link(`https://osu.ppy.sh/b/${id}`, title || id), el("span", {}, sr));
+        return el("li", {}, box, el("b", {}, slot), copyId(id), link(`https://osu.ppy.sh/b/${id}`, title || id), el("span", {}, sr));
       })));
     d.addEventListener("toggle", () => { if (d.open) loadCovers(d); });
     return d;
