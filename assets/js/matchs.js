@@ -163,6 +163,55 @@
     if (bad) alertBox.scrollIntoView({ block: "center" });
   }
 
+  /* ---------- Images des maps ---------- */
+  // La sheet donne le numéro de la map, osu! range ses images par numéro de set : osu.direct fait le lien.
+  // Chaque numéro trouvé est gardé, il ne change jamais.
+  const COVERS = "matchs-osu-sets";
+  let sets = {};
+  try { sets = JSON.parse(localStorage.getItem(COVERS)) || {}; } catch { /* images redemandées */ }
+  const wanted = new Set();
+  let fetching = false;
+
+  function showCover(box) {
+    const set = sets[box.dataset.map];
+    if (!set || box.firstChild) return;
+    box.append(el("img", { src: `https://assets.ppy.sh/beatmaps/${set}/covers/list.jpg`, alt: "", loading: "lazy", onerror: (e) => e.target.remove() }));
+  }
+
+  /** Appelé à l'ouverture d'un mappool. Une demande à la fois : osu.direct refuse au-delà de 25 en 5 s. Sans réponse, la case reste vide. */
+  async function loadCovers(pool) {
+    pool.querySelectorAll("[data-map]").forEach((box) => { if (!sets[box.dataset.map]) wanted.add(box.dataset.map); });
+    if (fetching) return;
+    fetching = true;
+    for (const id of wanted) {
+      wanted.delete(id);
+      try {
+        const res = await fetch(`https://osu.direct/api/v2/b/${id}`, { signal: AbortSignal.timeout(10000) });
+        if (res.status === 429) { wanted.clear(); break; } // trop de demandes : on réessaiera à la prochaine ouverture
+        const set = res.ok && (await res.json()).beatmapset_id;
+        if (Number.isInteger(set)) {
+          sets[id] = set;
+          try { localStorage.setItem(COVERS, JSON.stringify(sets)); } catch { /* gardé jusqu'à la fermeture de la page */ }
+          page.querySelectorAll(`[data-map="${id}"]`).forEach(showCover);
+        }
+      } catch { /* image absente, le reste de la ligne suffit */ }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    fetching = false;
+  }
+
+  function poolList(key, pool) {
+    const d = fold(`pool${key}`, `Mappool (${pool.maps.length} maps${pool.bo ? `, BO${pool.bo}` : ""})`,
+      el("ul", { className: "match-maps" }, pool.maps.map(([slot, title, sr, id]) => {
+        const box = el("span", { className: "match-cover" });
+        box.dataset.map = id;
+        showCover(box);
+        return el("li", {}, box, el("b", {}, slot), link(`https://osu.ppy.sh/b/${id}`, title || id), el("span", {}, sr));
+      })));
+    d.addEventListener("toggle", () => { if (d.open) loadCovers(d); });
+    return d;
+  }
+
   function matchCard(m, t, isNext) {
     const key = (t ? t.id : "manual") + m.key;
     const dated = m.start !== null;
@@ -188,10 +237,7 @@
       el("p", { className: "chips" },
         m.mp && Object.assign(link(m.mp, "Lobby du match ↗"), { className: "chip" }),
         Object.assign(link(Sheets.sheetUrl(t.id, m.gid), "Ouvrir la sheet ↗"), { className: "chip" }))),
-      pool ? fold(`pool${key}`, `Mappool (${pool.maps.length} maps${pool.bo ? `, BO${pool.bo}` : ""})`,
-        el("ul", { className: "match-maps" }, pool.maps.map(([slot, title, sr, id]) =>
-          el("li", {}, el("b", {}, slot), link(`https://osu.ppy.sh/b/${id}`, title || id), el("span", {}, sr)))))
-        : t && soft("Mappool pas encore trouvé dans la sheet."),
+      pool ? poolList(key, pool) : t && soft("Mappool pas encore trouvé dans la sheet."),
       fold(`fix${key}`, "Corriger l'horaire",
         form(({ when }) => {
           const start = parseLocal(when);
@@ -277,7 +323,7 @@
     field("Ton pseudo osu!", { name: "pseudo", required: true, pattern: ".*\\S.*" }),
     field("Lien de la main sheet d'un tournoi", { name: "url", type: "url", required: true, placeholder: "https://docs.google.com/spreadsheets/d/…" }),
     btn("Voir mes matchs", null, true)),
-    soft("Pas de compte ni de connexion osu!. Tes réglages restent dans ce navigateur, et les sheets sont lues directement chez Google.")));
+    soft("Pas de compte ni de connexion osu!. Tes réglages restent dans ce navigateur, et les sheets sont lues directement chez Google. Les images des maps viennent d'osu!, avec l'aide d'osu.direct.")));
     settings.replaceChildren();
     settings.hidden = true;
     page.classList.remove("with-side");
