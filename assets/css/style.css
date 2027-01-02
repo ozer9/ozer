@@ -357,6 +357,8 @@ a.chip:hover { border-color: var(--accent-2); color: var(--text); }
 }
 .field { display: block; margin: 0 0 14px; font-size: 14px; }
 .field input, .field select { display: block; width: 100%; margin-top: 5px; padding: 10px 12px; background: var(--bg-deep); border: 1px solid #5b7468; border-radius: 10px; color: var(--text); font-size: 16px; }
+.check { display: flex; align-items: center; gap: 9px; margin: 0 0 14px; font-size: 14px; cursor: pointer; }
+.check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--mint); }
 .match-maps { container-type: inline-size; margin: 0; padding: 0; list-style: none; font-size: 14px; }
 .match-maps li { display: grid; grid-template-columns: 76px 40px 84px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line-soft); }
 .match-cover { height: 44px; overflow: hidden; border-radius: 8px; background: var(--bg-deep); }

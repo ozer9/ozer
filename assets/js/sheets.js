@@ -304,34 +304,43 @@
     return sides;
   }
 
+  const RESERVE = /^(r[ée]serves?|r[ée]servistes?|sub(stitute)?s?|backups?|bench|alternates?) ?#?\d*$/i; // colonne de remplaçants
+
   /**
    * Cherche l'équipe d'un joueur dans les onglets qui listent les équipes.
-   * teams : trouvées à coup sûr. guess : supposée, à faire confirmer (nom d'équipe au-dessus des joueurs,
+   * teams : trouvées à coup sûr. reserves : celles où il n'est que remplaçant. guess : supposée, à faire confirmer (nom d'équipe au-dessus des joueurs,
    * qui peut être celui de l'équipe voisine).
    */
   function findTeams(tabs, pseudo, sides) {
     const me = norm(pseudo);
-    const teams = new Map();
+    const teams = new Map(), reserves = new Map();
     let guess = null;
     tabs.filter((t) => isTeamTab(t.name)).forEach((tab) => {
-      let head = null;
+      let head = null, bench = [];
       tab.rows.forEach((row, r) => {
         const i = row.findIndex((c) => /^(teams?|(team|nazwa) ?names?|nazwa teamu|dru[żz]yna|region|隊伍名稱)$/i.test(clean(c)));
-        if (i >= 0) { head = span(row.map(clean), i); return; }
+        if (i >= 0) {
+          const titles = row.map(clean);
+          head = span(titles, i);
+          bench = titles.flatMap((c, j) => (RESERVE.test(c) ? [span(titles, j)] : []));
+          return;
+        }
         const col = row.findIndex((c) => norm(c) === me || c.split(SEPARATORS).some((p) => norm(p) === me));
         if (col < 0) return;
         // 1. une équipe du planning sur la même ligne, la plus proche à gauche ; 2. la colonne « Team ».
         const onRow = row.map((c, j) => (j !== col && sides.has(norm(c)) ? j : -1)).filter((j) => j >= 0);
         const at = onRow.filter((j) => j < col).pop() ?? (onRow.length === 1 ? onRow[0] : -1);
         const team = at >= 0 ? row[at] : head && col >= head[1] && filled(row, ...head)[0];
-        for (let up = 1; !team && !guess && /team|roster|druz|druż|equip/i.test(tab.name) && up <= 10 && r - up >= 0; up++) {
+        const isReserve = bench.some(([a, b]) => col >= a && col < b);
+        for (let up = 1; !team && !guess && !isReserve && /team|roster|druz|druż|equip/i.test(tab.name) && up <= 10 && r - up >= 0; up++) {
           const near = tab.rows[r - up].map((c, j) => [Math.abs(j - col), c]).filter(([, c]) => sides.has(norm(c))).sort((x, y) => x[0] - y[0])[0];
           if (near) guess = clean(near[1]);
         }
-        if (team && !/^#?[\d.,]+$/.test(clean(team))) teams.set(norm(team), clean(team));
+        if (team && !/^#?[\d.,]+$/.test(clean(team))) (isReserve ? reserves : teams).set(norm(team), clean(team));
       });
     });
-    return { teams: [...teams.values()], guess };
+    teams.forEach((_, k) => reserves.delete(k));
+    return { teams: [...teams.values()], reserves: [...reserves.values()], guess };
   }
 
   function findMatches(schedule, names, { now, zone = null }) {
@@ -477,15 +486,18 @@
   }
 
   /* ---------- Tout ensemble ---------- */
-  /** opts : { team, zone, now }. Ne lance une erreur que si la sheet n'est pas exploitable. */
+  /** opts : { team, zone, now, reserve : suivre aussi les équipes où le joueur est remplaçant }. Ne lance une erreur que si la sheet n'est pas exploitable. */
   function analyse(tabs, pseudo, opts) {
     const schedule = readSchedule(tabs);
     const sides = sidesOf(schedule);
     const isPlayer = sides.has(norm(pseudo)); // tournoi 1v1
-    const { teams, guess } = opts.team || isPlayer ? { teams: [opts.team].filter(Boolean) } : findTeams(tabs, pseudo, sides);
+    const found = opts.team || isPlayer ? { teams: [opts.team].filter(Boolean), reserves: [] } : findTeams(tabs, pseudo, sides);
+    const { reserves, guess } = found;
+    const teams = opts.reserve ? [...found.teams, ...reserves] : found.teams;
     const matches = findMatches(schedule, opts.team ? [opts.team, pseudo] : [pseudo, ...teams], opts);
     return {
       teams: teams.length ? teams : isPlayer || matches.length ? [pseudo] : [],
+      reserves,
       guess: guess || null,
       sides: [...sides.values()].sort((a, b) => a.localeCompare(b)),
       hasSchedule: schedule.headers > 0,

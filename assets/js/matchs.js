@@ -59,11 +59,14 @@
     try {
       const book = await Sheets.download(t.id);
       const now = Date.now();
-      const res = Sheets.analyse(book.tabs, state.pseudo, { team: t.team, zone: t.zone ?? null, now });
-      if (t.found && !res.matches.length) throw new Error("Ton équipe a disparu du planning. Les derniers horaires connus sont conservés.");
-      const matches = Sheets.mergeMatches(t.matches, res.matches, now);
+      const res = Sheets.analyse(book.tabs, state.pseudo, { team: t.team, zone: t.zone ?? null, now, reserve: t.reserve });
+      const onlyReserve = !res.teams.length && res.reserves.length;
+      if (t.found && !res.matches.length && !onlyReserve) throw new Error("Ton équipe a disparu du planning. Les derniers horaires connus sont conservés.");
+      // Les matchs d'une équipe où il est réserve, lus avant, ne sont pas « disparus de la sheet ».
+      const ignored = t.reserve ? [] : res.reserves.map(Sheets.norm);
+      const matches = Sheets.mergeMatches(t.matches.filter((m) => !ignored.includes(Sheets.norm(m.us))), res.matches, now);
       Object.assign(t, {
-        name: book.title, teams: res.teams, matches, pools: res.pools, found: res.matches.length, hasSchedule: res.hasSchedule, status: res.status,
+        name: book.title, teams: res.teams, reserves: res.reserves, matches, pools: res.pools, found: res.matches.length, hasSchedule: res.hasSchedule, status: res.status,
         sides: res.teams.length ? [] : res.sides, guess: res.guess, okAt: now, error: null,
       });
     } catch (e) {
@@ -96,7 +99,7 @@
     const fixes = new Map(t.matches.filter((m) => m.fix !== undefined).map((m) => [m.key, m.fix]));
     Object.assign(t, changes, { matches: [], found: 0, okAt: null, error: null });
     return refresh([t]).then(() => {
-      if (!("zone" in changes)) return;
+      if (!("zone" in changes || "reserve" in changes)) return;
       t.matches.forEach((m) => { if (fixes.has(m.key)) setFix(m, fixes.get(m.key)); });
       save();
       render();
@@ -127,7 +130,7 @@
 
   function setPseudo(pseudo) {
     state.pseudo = pseudo.trim();
-    state.tournaments.forEach((t) => Object.assign(t, { team: "", teams: [], matches: [], found: 0, okAt: null, error: null }));
+    state.tournaments.forEach((t) => Object.assign(t, { team: "", teams: [], reserves: [], reserve: false, picked: {}, matches: [], found: 0, okAt: null, error: null }));
     save();
     render();
     return refresh();
@@ -136,14 +139,14 @@
   /* ---------- Lien vers un autre appareil ---------- */
   const encode = (o) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const decode = (s) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))));
-  const shareLink = () => `${location.origin}${location.pathname}#r=${encode({ p: state.pseudo, t: state.tournaments.map((t) => [t.id, t.team, t.zone]) })}`;
+  const shareLink = () => `${location.origin}${location.pathname}#r=${encode({ p: state.pseudo, t: state.tournaments.map((t) => [t.id, t.team, t.zone, !!t.reserve]) })}`;
 
   function importLink() {
     if (!location.hash.startsWith("#r=")) return;
     try {
       const { p, t } = decode(location.hash.slice(3));
       const tournaments = t.filter(([id]) => /^[\w-]{20,}$/.test(id))
-        .map(([id, team, zone]) => ({ id, team: String(team || ""), zone: zone === "local" || Number.isFinite(zone) ? zone : null, matches: [], pools: {} }));
+        .map(([id, team, zone, reserve]) => ({ id, reserve: reserve === true, team: String(team || ""), zone: zone === "local" || Number.isFinite(zone) ? zone : null, matches: [], pools: {} }));
       if (!state.pseudo || confirm(`Remplacer tes réglages par ceux du lien (joueur : ${p}) ?`)) {
         state = { ...empty(), pseudo: String(p), tournaments };
         save();
@@ -333,19 +336,24 @@
   }
 
   function tournamentCard(t) {
-    const known = t.teams && t.teams.length;
+    const known = t.teams && t.teams.length > 0;
+    const reserves = t.reserves || [];
+    const names = reserves.join(", ");
     return el("div", { className: "match" },
       el("p", {}, link(Sheets.sheetUrl(t.id), t.name || "Sheet en attente de lecture")),
       known && soft(t.teams.join(", ")),
       t.error && t.okAt && soft(`Dernière lecture réussie : ${short(t.okAt)}`),
       t.error && warn(t.error),
       t.okAt && !t.hasSchedule && soft("Pas encore de planning reconnu dans cette sheet. Tu peux ajouter tes matchs à la main."),
-      t.okAt && !known && warn(t.guess ? `Ton équipe est peut-être « ${t.guess} ». Vérifie et valide.` : `L'équipe de « ${state.pseudo} » n'a pas été trouvée dans cette sheet.`),
-      t.okAt && !known && teamPicker(t),
+      t.okAt && !known && reserves.length > 0 && el("p", {}, `${state.pseudo} est seulement réserve chez ${names} : ses matchs ne sont pas suivis.`),
+      t.okAt && !known && reserves.length > 0 && btn("Suivre quand même", () => reread(t, { reserve: true })),
+      t.okAt && !known && !reserves.length && warn(t.guess ? `Ton équipe est peut-être « ${t.guess} ». Vérifie et valide.` : `L'équipe de « ${state.pseudo} » n'a pas été trouvée dans cette sheet.`),
+      t.okAt && !known && !reserves.length && teamPicker(t),
       ...(t.okAt && known && t.hasSchedule ? [...statusLines(t), stagePool(t)] : []),
       fold(`zone${t.id}`, "Réglages de ce tournoi", zoneSelect(t),
-        el("div", { className: "row" }, known && btn("Changer d'équipe", () => {
-          const team = prompt("Nom exact de ton équipe dans la sheet (vide : recherche automatique)", t.teams[0]);
+        known && reserves.length > 0 && el("label", { className: "check" }, el("input", { type: "checkbox", checked: !!t.reserve, onchange: (e) => reread(t, { reserve: e.target.checked }) }), `Suivre aussi ${names} (réserve)`),
+        el("div", { className: "row" }, (known || reserves.length > 0) && btn("Changer d'équipe", () => {
+          const team = prompt("Nom exact de ton équipe dans la sheet (vide : recherche automatique)", t.teams[0] || reserves[0]);
           if (team !== null) reread(t, { team: team.trim(), picked: {} });
         }), btn("Ne plus suivre", () => {
           if (!confirm(`Ne plus suivre ${t.name || "ce tournoi"} ?`)) return;
@@ -387,7 +395,7 @@
     const next = matches.findIndex(([m]) => m.start !== null);
     const late = state.tournaments.filter((t) => t.error && t.matches.length);
     list.replaceChildren(
-      ...state.tournaments.filter((t) => t.okAt && !t.teams.length).map((t) => warn(`${t.name} : choisis ton équipe dans « Tournois suivis ».`)),
+      ...state.tournaments.filter((t) => t.okAt && !t.teams.length && !(t.reserves || []).length).map((t) => warn(`${t.name} : choisis ton équipe dans « Tournois suivis ».`)),
       ...(late.length ? [warn(`Horaires peut-être périmés pour : ${late.map((t) => t.name).join(", ")}.`)] : []),
       ...(matches.length ? matches.map(([m, t], i) => matchCard(m, t, i === next)) : [el("p", { className: "empty" }, "Aucun match à venir pour le moment.")]));
 
