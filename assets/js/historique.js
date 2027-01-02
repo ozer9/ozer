@@ -222,8 +222,8 @@
       if (!known.has(name)) known.set(name, { "player link": profileLink(id) });
       return name;
     };
-    // Du plus ancien au plus récent, sans date en premier : l'affichage est inversé plus bas.
-    const all = [...book.tourneys, ...state.manual.map((t) => ({ ...t, players: t.players.map(nameOf), source: t }))].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    // Du premier tournoi joué au plus récent ; sans date, à la fin.
+    const all = [...book.tourneys, ...state.manual.map((t) => ({ ...t, players: t.players.map(nameOf), source: t }))].sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999"));
     const mates = new Map();
     for (const t of all) for (const name of new Set(t.players)) if (name !== me) mates.set(name, (mates.get(name) || 0) + 1);
 
@@ -255,7 +255,7 @@
       all.length && el("dl", { className: "hist-stats" },
         stat("Tournois", all.length), stat("Coéquipiers", mates.size), countries.size > 0 && stat("Pays", countries.size),
         stat("1re place", count("gold"), "gold"), stat("2e place", count("silver"), "silver"), stat("3e place", count("bronze"), "bronze")),
-      all.length && el("ol", { className: "hist-list", reversed: true }, all.map(card).reverse()),
+      all.length && el("ol", { className: "hist-list" }, all.map(card)),
       mates.size && el("section", {}, el("h2", { className: "hist-title" }, "Coéquipiers"),
         el("ul", { className: "hist-mates" }, [...mates].sort((a, b) => b[1] - a[1]).map(([name, n]) => {
           const { rank } = known.get(name) || {};
