@@ -447,7 +447,7 @@
   /* ---------- Mappools ---------- */
   /** { SF: { bo, maps: [[pick, titre, SR, id], …] }, … } */
   function findPools(tabs) {
-    // shortcut: un seul mappool par round, à revoir si un tournoi a des pools différents par division.
+    // shortcut: un seul mappool par round ; si un tournoi a des pools par division, seul le premier est lu.
     const pools = {};
     tabs.filter((t) => isPoolTab(t.name)).forEach((tab) => {
       let h = null, title = tab.name, round = null;
@@ -515,7 +515,7 @@
     return matches.filter((m) => isLive(m, now));
   }
 
-  const api = { download, analyse, mergeMatches, isLive, sheetUrl, sheetId, parseCsv, parseWhen, dateStyle, readSchedule, sidesOf, findTeams, zoneOf, norm, isTeamTab };
+  const api = { roundName, download, analyse, mergeMatches, isLive, sheetUrl, sheetId, parseCsv, parseWhen, dateStyle, readSchedule, sidesOf, findTeams, zoneOf, norm, isTeamTab };
   if (typeof module === "object") module.exports = api; // tests
   else window.Sheets = api;
 })();

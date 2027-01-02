@@ -61,10 +61,8 @@
       const res = Sheets.analyse(book.tabs, state.pseudo, { team: t.team, zone: t.zone ?? null, now });
       if (t.found && !res.matches.length) throw new Error("Ton équipe a disparu du planning. Les derniers horaires connus sont conservés.");
       const matches = Sheets.mergeMatches(t.matches, res.matches, now);
-      const pools = {};
-      [...matches, res.status].forEach(({ round }) => { if (res.pools[round]) pools[round] = res.pools[round]; });
       Object.assign(t, {
-        name: book.title, teams: res.teams, matches, pools, found: res.matches.length, hasSchedule: res.hasSchedule, status: res.status,
+        name: book.title, teams: res.teams, matches, pools: res.pools, found: res.matches.length, hasSchedule: res.hasSchedule, status: res.status,
         sides: res.teams.length ? [] : res.sides, guess: res.guess, okAt: now, error: null,
       });
     } catch (e) {
@@ -186,6 +184,7 @@
     let failed = false;
     for (const id of wanted) {
       wanted.delete(id);
+      if (!page.querySelector(`details[open] [data-map="${id}"]`)) continue; // mappool refermé ou changé entre-temps
       let pause = 250;
       try {
         const res = await fetch(`https://osu.direct/api/v2/b/${id}`, { signal: AbortSignal.timeout(10000) });
@@ -218,9 +217,26 @@
     return b;
   }
 
-  function poolList(key, pool) {
-    const d = fold(`pool${key}`, `Mappool (${pool.maps.length} maps${pool.bo ? `, BO${pool.bo}` : ""})`,
-      el("ul", { className: "match-maps" }, pool.maps.map(([slot, title, sr, id]) => {
+  /** Mappool d'un round. Le visiteur peut en choisir un autre (division qui joue avec un pool de retard…) : le choix vaut pour tout ce round. */
+  function poolList(key, t, round) {
+    const rounds = Object.keys(t.pools);
+    if (!rounds.length) return soft("Mappool pas encore trouvé dans la sheet.");
+    const picked = (t.picked || {})[round];
+    const shown = t.pools[picked] ? picked : round;
+    const pool = t.pools[shown];
+    const name = (r) => (r ? Sheets.roundName(r) : "à choisir");
+    const pick = el("select", { onchange: () => {
+      t.picked = { ...t.picked, [round]: pick.value };
+      save();
+      render();
+      page.querySelector(`[data-key="${CSS.escape(`pool${key}`)}"] select`).focus({ preventScroll: true });
+    } },
+    !t.pools[round] && el("option", { value: "" }, round ? `${name(round)} (pas encore dans la sheet)` : "Choisis…"),
+    rounds.map((r) => el("option", { value: r }, `${name(r)} (${t.pools[r].maps.length} maps${t.pools[r].bo ? `, BO${t.pools[r].bo}` : ""})`)));
+    pick.value = pool ? shown : "";
+    const d = fold(`pool${key}`, `Mappool : ${name(shown)}${pool || !round ? "" : " (pas encore publié)"}`,
+      (rounds.length > 1 || !pool) && el("label", { className: "field" }, "Pool à afficher", pick),
+      pool && el("ul", { className: "match-maps" }, pool.maps.map(([slot, title, sr, id]) => {
         const box = el("span", { className: "match-cover" });
         box.dataset.map = id;
         showCover(box);
@@ -236,7 +252,6 @@
     const done = () => { save(); render(); };
     const count = dated && el("p", { className: "match-count" }, countdown(m.start));
     if (count) count.dataset.start = m.start;
-    const pool = t && t.pools[m.round];
     return el("article", { className: `match${isNext ? " match-next" : ""}` },
       el("div", { className: "match-split" }, el("div", {},
         el("p", { className: "match-soft" }, [t ? t.name : m.tour, m.title, m.id].filter(Boolean).join(" · ")),
@@ -255,7 +270,7 @@
       el("p", { className: "chips" },
         m.mp && Object.assign(link(m.mp, "Lobby du match ↗"), { className: "chip" }),
         Object.assign(link(Sheets.sheetUrl(t.id, m.gid), "Ouvrir la sheet ↗"), { className: "chip" }))),
-      pool ? poolList(key, pool) : t && soft("Mappool pas encore trouvé dans la sheet."),
+      t && poolList(key, t, m.round),
       fold(`fix${key}`, "Corriger l'horaire",
         form(({ when }) => {
           const start = parseLocal(when);
@@ -310,9 +325,10 @@
   }
 
   /** Mappool du stade en cours, tant que l'équipe n'est pas éliminée. */
-  function stagePool({ id, status: s, pools }) {
+  function stagePool(t) {
+    const s = t.status;
     if (!s || !s.round || s.state === "out") return null;
-    return pools[s.round] ? poolList(`stage${id}`, pools[s.round]) : soft("Mappool pas encore trouvé dans la sheet.");
+    return poolList(`stage${t.id}`, t, s.round);
   }
 
   function tournamentCard(t) {
@@ -329,7 +345,7 @@
       fold(`zone${t.id}`, "Réglages de ce tournoi", zoneSelect(t),
         el("div", { className: "row" }, known && btn("Changer d'équipe", () => {
           const team = prompt("Nom exact de ton équipe dans la sheet (vide : recherche automatique)", t.teams[0]);
-          if (team !== null) reread(t, { team: team.trim() });
+          if (team !== null) reread(t, { team: team.trim(), picked: {} });
         }), btn("Ne plus suivre", () => {
           if (!confirm(`Ne plus suivre ${t.name || "ce tournoi"} ?`)) return;
           state.tournaments = state.tournaments.filter((x) => x !== t);
