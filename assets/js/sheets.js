@@ -412,7 +412,7 @@
     const byDate = (a, b) => (a.start ?? Infinity) - (b.start ?? Infinity);
     const byRank = (a, b) => rankOf(a.round) - rankOf(b.round);
     const next = matches.filter((m) => isLive(m, now)).sort((a, b) => byDate(a, b) || byRank(a, b))[0];
-    if (next) return { state: "live", division: next.division, stage: next.round && roundName(next.round) };
+    if (next) return { state: "live", division: next.division, round: next.round, stage: next.round && roundName(next.round) };
 
     const played = [...matches].sort(matches.every((m) => m.start !== null) ? byDate : byRank);
     const scored = played.filter((m) => m.score);
@@ -441,7 +441,7 @@
     else if (unscored || (!last.score && !last.lobby)) state = "noscore";
     else if (last.lobby || rank < BRACKET) state = "waiting";
     else if (losses) state = again ? "lower" : "lost";
-    return { state, division, stage: current ? roundName(current.round) : null, last: last && { title: last.title, opp: last.opp, score: last.score } };
+    return { state, division, round: current ? current.round : null, stage: current ? roundName(current.round) : null, last: last && { title: last.title, opp: last.opp, score: last.score } };
   }
 
   /* ---------- Mappools ---------- */

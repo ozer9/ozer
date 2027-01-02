@@ -62,7 +62,7 @@
       if (t.found && !res.matches.length) throw new Error("Ton équipe a disparu du planning. Les derniers horaires connus sont conservés.");
       const matches = Sheets.mergeMatches(t.matches, res.matches, now);
       const pools = {};
-      matches.forEach((m) => { if (res.pools[m.round]) pools[m.round] = res.pools[m.round]; });
+      [...matches, res.status].forEach(({ round }) => { if (res.pools[round]) pools[round] = res.pools[round]; });
       Object.assign(t, {
         name: book.title, teams: res.teams, matches, pools, found: res.matches.length, hasSchedule: res.hasSchedule, status: res.status,
         sides: res.teams.length ? [] : res.sides, guess: res.guess, okAt: now, error: null,
@@ -178,24 +178,32 @@
     box.append(el("img", { src: `https://assets.ppy.sh/beatmaps/${set}/covers/list.jpg`, alt: "", loading: "lazy", onerror: (e) => e.target.remove() }));
   }
 
-  /** Appelé à l'ouverture d'un mappool. Une demande à la fois : osu.direct refuse au-delà de 25 en 5 s. Sans réponse, la case reste vide. */
+  /** Appelé à l'ouverture d'un mappool. Après une vingtaine de demandes, osu.direct bloque 10 s : on attend puis on reprend. Deux échecs de suite : on réessaiera à la prochaine ouverture. */
   async function loadCovers(pool) {
     pool.querySelectorAll("[data-map]").forEach((box) => { if (!sets[box.dataset.map]) wanted.add(box.dataset.map); });
     if (fetching) return;
     fetching = true;
+    let failed = false;
     for (const id of wanted) {
       wanted.delete(id);
+      let pause = 250;
       try {
         const res = await fetch(`https://osu.direct/api/v2/b/${id}`, { signal: AbortSignal.timeout(10000) });
-        if (res.status === 429) { wanted.clear(); break; } // trop de demandes : on réessaiera à la prochaine ouverture
+        if (res.status === 429) throw new Error("Trop de demandes");
+        failed = false;
         const set = res.ok && (await res.json()).beatmapset_id;
         if (Number.isInteger(set)) {
           sets[id] = set;
           try { localStorage.setItem(COVERS, JSON.stringify(sets)); } catch { /* gardé jusqu'à la fermeture de la page */ }
           page.querySelectorAll(`[data-map="${id}"]`).forEach(showCover);
         }
-      } catch { /* image absente, le reste de la ligne suffit */ }
-      await new Promise((r) => setTimeout(r, 250));
+      } catch { // refus (souvent vu comme une panne réseau par le navigateur) ou panne
+        if (failed) { wanted.clear(); break; }
+        failed = true;
+        wanted.add(id); // repassera en dernier
+        pause = 12000;
+      }
+      await new Promise((r) => setTimeout(r, pause));
     }
     fetching = false;
   }
@@ -301,6 +309,12 @@
     ];
   }
 
+  /** Mappool du stade en cours, tant que l'équipe n'est pas éliminée. */
+  function stagePool({ id, status: s, pools }) {
+    if (!s || !s.round || s.state === "out") return null;
+    return pools[s.round] ? poolList(`stage${id}`, pools[s.round]) : soft("Mappool pas encore trouvé dans la sheet.");
+  }
+
   function tournamentCard(t) {
     const known = t.teams && t.teams.length;
     return el("div", { className: "match" },
@@ -311,7 +325,7 @@
       t.okAt && !t.hasSchedule && soft("Pas encore de planning reconnu dans cette sheet. Tu peux ajouter tes matchs à la main."),
       t.okAt && !known && warn(t.guess ? `Ton équipe est peut-être « ${t.guess} ». Vérifie et valide.` : `L'équipe de « ${state.pseudo} » n'a pas été trouvée dans cette sheet.`),
       t.okAt && !known && teamPicker(t),
-      ...(t.okAt && known && t.hasSchedule ? statusLines(t) : []),
+      ...(t.okAt && known && t.hasSchedule ? [...statusLines(t), stagePool(t)] : []),
       fold(`zone${t.id}`, "Réglages de ce tournoi", zoneSelect(t),
         el("div", { className: "row" }, known && btn("Changer d'équipe", () => {
           const team = prompt("Nom exact de ton équipe dans la sheet (vide : recherche automatique)", t.teams[0]);
