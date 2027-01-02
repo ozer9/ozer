@@ -31,6 +31,7 @@
     ${searchBtn()}
     <nav class="side-nav" aria-label="Principal">
       <a href="${ROOT}index.html"${aria(grid && !params.get("tag"))}>${icon("▦")}Tous les skins<span class="count">${SKINS.length}</span></a>
+      <a href="${ROOT}matchs.html"${aria(document.getElementById("matchs"))}>${icon("◷")}Mes matchs osu!</a>
       <p class="nav-title">// skins</p>
       ${SKINS.map((s) => `<a href="${page(s)}"${aria(s === current)}>${icon("●")}<span class="name">${esc(s.name)}</span></a>`).join("")}
     </nav>
