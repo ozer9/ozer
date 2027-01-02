@@ -172,7 +172,7 @@
 
   const removeTournament = (t) => popup(`Supprimer ${t.name} ?`, "Supprimer", () => update((s) => { s.manual = s.manual.filter((x) => x.id !== t.id); }));
 
-  const importSheet = () => popup("Partir d'une Google Sheet", "Utiliser cette sheet", async ({ url }) => {
+  const importSheet = () => popup("Partir d'une Google Sheet (modèle de Squink)", "Utiliser cette sheet", async ({ url }) => {
     const id = Sheets.sheetId(url);
     if (!id) throw new Error("Ce lien ne ressemble pas à un lien Google Sheets.");
     book = await readSheet(id);
@@ -204,7 +204,7 @@
       return el("div", { className: "row hist-actions" }, el("span", {}, "Exemple : l'historique d'ozer, lu dans sa Google Sheet."), el("a", { className: "btn btn-primary", href: "historique.html" }, "Faire le mien"));
     }
     return el("div", { className: "row hist-actions" }, btn("Ajouter un tournoi", () => editTournament(), true),
-      btn(state.sheet ? "Changer de sheet" : "Partir d'une Google Sheet", importSheet), state.sheet && btn("Retirer la sheet", removeSheet));
+      btn(state.sheet ? "Changer de sheet" : "Partir d'une Google Sheet (modèle de Squink)", importSheet), state.sheet && btn("Retirer la sheet", removeSheet));
   }
 
   function render() {
