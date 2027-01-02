@@ -369,6 +369,10 @@ a.chip:hover { border-color: var(--accent-2); color: var(--text); }
 .match-team small { display: block; color: var(--muted); font-size: 13px; }
 .match-face { flex: none; width: 38px; height: 38px; overflow: hidden; border-radius: 10px; background: var(--panel-2); }
 .match-face img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ask-dialog { width: min(420px, 92vw); padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6); }
+.ask-dialog form { padding: 24px; }
+.ask-dialog p { margin: 0; font: 600 18px/1.4 var(--font-display); overflow-wrap: anywhere; }
+.ask-dialog .row { justify-content: flex-end; margin: 22px 0 0; }
 .check { display: flex; align-items: center; gap: 9px; margin: 0 0 14px; font-size: 14px; cursor: pointer; }
 .check input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--mint); }
 .match-maps { container-type: inline-size; margin: 0; padding: 0; list-style: none; font-size: 14px; }
@@ -404,7 +408,7 @@ a.chip:hover { border-color: var(--accent-2); color: var(--text); }
   color: var(--text);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
 }
-.search-dialog::backdrop { background: rgba(5, 9, 7, 0.65); backdrop-filter: blur(3px); }
+.search-dialog::backdrop, .ask-dialog::backdrop { background: rgba(5, 9, 7, 0.65); backdrop-filter: blur(3px); }
 .search-dialog input {
   width: 100%;
   padding: 16px 18px;

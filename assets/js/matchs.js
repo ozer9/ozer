@@ -39,6 +39,18 @@
   const form = (onsubmit, ...kids) => el("form", { onsubmit: (e) => { e.preventDefault(); onsubmit(Object.fromEntries(new FormData(e.target)), e.target); } }, ...kids);
   const fold = (key, title, ...kids) => { const d = el("details", {}, el("summary", {}, title), ...kids); d.dataset.key = key; return d; };
 
+  /** Question au milieu de l'écran : true ou false ; avec `value`, un champ à remplir : texte ou null. */
+  const ask = (text, yes, value) => new Promise((answer) => {
+    const input = value !== undefined && el("input", { autocomplete: "off", value });
+    const d = el("dialog", { className: "ask-dialog", ariaLabel: text,
+      onmousedown: (e) => { if (e.target === d) d.close(); }, // clic sur le fond
+      onclose: () => { d.remove(); const ok = d.returnValue === "ok"; answer(input ? (ok ? input.value : null) : ok); } },
+    el("form", { method: "dialog" }, input ? el("label", { className: "field" }, text, input) : el("p", {}, text),
+      el("div", { className: "row" }, btn("Annuler", () => d.close()), Object.assign(btn(yes, null, true), { value: "ok" }))));
+    page.append(d);
+    d.showModal();
+  });
+
   const date = (ms, o) => new Intl.DateTimeFormat("fr-FR", o).format(ms);
   const full = (ms) => date(ms, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
   const short = (ms) => date(ms, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -142,18 +154,19 @@
   const decode = (s) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))));
   const shareLink = () => `${location.origin}${location.pathname}#r=${encode({ p: state.pseudo, t: state.tournaments.map((t) => [t.id, t.team, t.zone, !!t.reserve]) })}`;
 
-  function importLink() {
-    if (!location.hash.startsWith("#r=")) return;
+  async function importLink() {
+    const { hash } = location;
+    if (!hash.startsWith("#r=")) return;
+    history.replaceState(null, "", location.pathname);
     try {
-      const { p, t } = decode(location.hash.slice(3));
+      const { p, t } = decode(hash.slice(3));
       const tournaments = t.filter(([id]) => /^[\w-]{20,}$/.test(id))
         .map(([id, team, zone, reserve]) => ({ id, reserve: reserve === true, team: String(team || ""), zone: zone === "local" || Number.isFinite(zone) ? zone : null, matches: [], pools: {} }));
-      if (!state.pseudo || confirm(`Remplacer tes réglages par ceux du lien (joueur : ${p}) ?`)) {
+      if (!state.pseudo || await ask(`Remplacer tes réglages par ceux du lien (joueur : ${p}) ?`, "Remplacer")) {
         state = { ...empty(), pseudo: String(p), tournaments };
         save();
       }
     } catch { say("Ce lien de réglages est incomplet ou abîmé.", true); }
-    history.replaceState(null, "", location.pathname);
   }
 
   /* ---------- Affichage ---------- */
@@ -338,7 +351,7 @@
         field("Nouvel horaire, à ton heure", { name: "when", type: "datetime-local", required: true, value: dated ? toInput(m.start) : "" }),
         el("div", { className: "row" }, btn("Enregistrer l'horaire", null, true),
           m.fix !== undefined && btn("Revenir à l'horaire de la sheet", () => { m.start = m.sheetStart; delete m.fix; delete m.fixFrom; delete m.was; done(); }),
-          !t && btn("Supprimer ce match", () => { if (confirm("Supprimer ce match ?")) { state.manual = state.manual.filter((x) => x !== m); done(); } })))));
+          !t && btn("Supprimer ce match", async () => { if (await ask("Supprimer ce match ?", "Supprimer")) { state.manual = state.manual.filter((x) => x !== m); done(); } })))));
   }
 
   function zoneSelect(t) {
@@ -405,11 +418,11 @@
       ...(t.okAt && known && t.hasSchedule ? [...statusLines(t), stagePool(t)] : []),
       fold(`zone${t.id}`, "Réglages de ce tournoi", zoneSelect(t),
         known && reserves.length > 0 && el("label", { className: "check" }, el("input", { type: "checkbox", checked: !!t.reserve, onchange: (e) => reread(t, { reserve: e.target.checked }) }), `Suivre aussi ${names} (réserve)`),
-        el("div", { className: "row" }, (known || reserves.length > 0) && btn("Changer d'équipe", () => {
-          const team = prompt("Nom exact de ton équipe dans la sheet (vide : recherche automatique)", t.teams[0] || reserves[0]);
+        el("div", { className: "row" }, (known || reserves.length > 0) && btn("Changer d'équipe", async () => {
+          const team = await ask("Nom exact de ton équipe dans la sheet (vide : recherche automatique)", "Changer", t.teams[0] || reserves[0]);
           if (team !== null) reread(t, { team: team.trim(), picked: {} });
-        }), btn("Ne plus suivre", () => {
-          if (!confirm(`Ne plus suivre ${t.name || "ce tournoi"} ?`)) return;
+        }), btn("Ne plus suivre", async () => {
+          if (!await ask(`Ne plus suivre ${t.name || "ce tournoi"} ?`, "Ne plus suivre")) return;
           state.tournaments = state.tournaments.filter((x) => x !== t);
           save();
           render();
@@ -484,12 +497,11 @@
 
   /* ---------- Démarrage ---------- */
   root.append(el("div", { className: "match-bar" }, status, btn("Actualiser", () => { if (!waiting) refresh(); }, true)), alertBox, list);
-  importLink();
   render();
-  refresh();
+  importLink().then(() => { render(); refresh(); });
 
-  // Ne pas redessiner la page pendant une saisie.
-  const typing = () => page.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName);
+  // Ne pas redessiner la page pendant une saisie ou une question.
+  const typing = () => page.querySelector(".ask-dialog") || page.contains(document.activeElement) && /^(INPUT|SELECT)$/.test(document.activeElement.tagName);
   const poll = () => {
     if (!document.hidden && !typing() && !waiting && Date.now() - lastTry > EVERY) refresh();
   };
@@ -498,5 +510,5 @@
   setInterval(() => root.querySelectorAll("[data-start]").forEach((c) => { c.textContent = countdown(+c.dataset.start); }), 15e3);
   // Page ouverte dans deux onglets : reprendre les derniers réglages enregistrés.
   window.addEventListener("storage", (e) => { if (e.key === STORE && !waiting && !typing()) { state = load(); render(); } });
-  window.addEventListener("hashchange", () => { importLink(); render(); refresh(); });
+  window.addEventListener("hashchange", () => importLink().then(() => { render(); refresh(); }));
 })();
