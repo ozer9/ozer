@@ -295,6 +295,7 @@ a.chip:hover { border-color: var(--accent-2); color: var(--text); }
 .match-side > .eyebrow { margin: 0; }
 .match-side > h2 { margin: 8px 0 14px; font: 800 24px/1.15 var(--font-display); }
 .match-side .match { margin: 12px 0; padding: 14px 16px 6px; }
+.match-stage { font-weight: 600; color: var(--accent); }
 .match-side .match-tools { padding: 4px 16px; }
 .match-side .match-tools details { margin-top: 0; }
 .match-side .btn { padding: 8px 12px; }

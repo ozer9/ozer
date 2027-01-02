@@ -262,7 +262,9 @@
         const section = filled(row).length <= 4 && row.find(roundOf);
         const idCells = h && h.id ? filled(row, ...h.id) : [];
         const when = h && [...(h.date ? filled(row, ...h.date) : idCells.slice(1)), ...(h.time ? filled(row, ...h.time) : [])].join(" ");
-        if (!h || (!when && !idCells.length)) { if (section) title = clean(section); return; }
+        // Un nom de round seul sur sa ligne est un titre, même placé dans la colonne des numéros de match.
+        const alone = section && filled(row).length === 1;
+        if (!h || alone || (!when && !idCells.length)) { if (section) title = clean(section); if (alone) label = title; return; }
 
         // Le round est écrit à gauche du numéro de match, souvent sur la première ligne seulement.
         const left = (h.round ? filled(row, ...h.round) : []).concat(filled(row, 0, h.id ? h.id[1] : 0)).find(roundOf);
@@ -277,11 +279,13 @@
         } else {
           sides = h.sides.map((s) => filled(row, ...s));
         }
-        const numbers = (scores.join(" ").match(/-?\d+/g) || []).map(Number);
+        // « 6-1 » est un score, « -1 » un forfait : le signe ne compte que s'il ne suit pas un chiffre.
+        const numbers = scores.flatMap((c) => c.match(/(?<!\d\s?)-?\d+/g) || []).map(Number);
         rows.push({
           tab, h, row, id, when, label,
           zone: zoneOf(h.zone) ?? tabZone,
           names: sides.map(name), all: sides,
+          score: numbers.length === 2 && numbers[0] !== numbers[1] ? numbers : null,
           done: (numbers.length > 1 && numbers.some((n) => n !== 0)) || /\bff\b|\bw\/?o\b/i.test(scores.join(" ")),
         });
       });
@@ -289,11 +293,13 @@
     return { rows, headers };
   }
 
+  const PLACEHOLDER = /^([wl]\d+|(winner|loser)s?\b.*|tbd|tba|bye|\?+|-)$/i; // « Winner of 18 » : équipe pas encore connue
+
   /** Équipes ou joueurs cités dans les vrais matchs (pour reconnaître une équipe, ou la proposer). */
   function sidesOf(schedule) {
     const sides = new Map();
     schedule.rows.filter((r) => !r.h.lobby).forEach((r) => r.names.forEach((n) => {
-      if (n && !/^([wl]\d+|(winner|loser)s?\b.*|tbd|tba|bye|\?+|-)$/i.test(n)) sides.set(norm(n), n);
+      if (n && !PLACEHOLDER.test(n)) sides.set(norm(n), n);
     }));
     return sides;
   }
@@ -356,6 +362,9 @@
         ref: text("ref"), stream: text("stream"), cast: text("cast"),
         ...parseWhen(r.when, zone ?? r.zone, style, now),
         done: r.done,
+        division: divisionOf(tab.name),
+        lower: /\b(lb|losers?)\b/i.test([tab.name, ...filled(row, 0, h.id ? h.id[1] : 0)].join(" ")), // match de repêchage
+        score: r.score && !h.lobby ? [r.score[us], r.score[1 - us]] : null,
       };
       if (/^\d{6,}$/.test(mp)) m.mp = `https://osu.ppy.sh/community/matches/${mp}`;
       else if (/^https:\/\/osu\.ppy\.sh\//.test(mp)) m.mp = mp;
@@ -363,6 +372,76 @@
       if (!matches.some((x) => x.key === m.key || (x.gid !== m.gid && x.start !== null && x.start === m.start && x.opp === m.opp))) matches.push(m);
     });
     return matches;
+  }
+
+  /* ---------- Stade du tournoi, équipe encore en lice ---------- */
+  const divisionOf = (tabName) => (tabName.match(/\b(t\d+|tier ?\d+|major|minor|div(ision)? ?\w+)\b/i) || [""])[0];
+  const BRACKET = 2, SEMI = 8; // rang du premier round à élimination, rang des demi-finales
+  function rankOf(round) {
+    if (!round) return -1;
+    return round.startsWith("RO") ? 10 - Math.log2(+round.slice(2)) : { Q: 0, GS: 1, QF: 7, SF: SEMI, F: 9, GF: 10 }[round];
+  }
+
+  /** Une défaite suffit-elle à être éliminé ? true : repêchage, false : élimination directe, null : la sheet ne permet pas de le savoir. */
+  function hasLosersBracket(rows) {
+    if (rows.some((r) => r.names.some((n) => /^(l\d+|losers?\b.*)$/i.test(n || "")))) return true;
+    // Les perdants des demies peuvent rejouer pour la 3e place : ils ne prouvent rien.
+    const lost = rows.filter((r) => r.score && r.rank >= BRACKET && r.rank < SEMI)
+      .map((r) => ({ team: norm(r.names[r.score[0] < r.score[1] ? 0 : 1] || ""), rank: r.rank, division: r.division })).filter((l) => l.team);
+    if (lost.some((l) => rows.some((r) => r.rank > l.rank && r.names.some((n) => norm(n || "") === l.team)))) return true;
+    const known = (list) => list.length && list.every((r) => r.names[0] && r.names[1] && !r.names.some((n) => PLACEHOLDER.test(n)));
+    // Round suivant entièrement rempli sans aucun perdant : élimination directe.
+    return lost.some((l) => {
+      const later = rows.filter((r) => r.division === l.division && r.rank > l.rank).map((r) => r.rank);
+      return known(rows.filter((r) => r.division === l.division && r.rank === Math.min(...later)));
+    }) ? false : null;
+  }
+
+  /**
+   * state : "live" (un match à venir est dans la sheet), "in" (en lice, match pas encore planifié), "lower" (une défaite, repêchage), "out" (éliminé),
+   * "final" (dernier round joué), "new" (pas encore de match), "quiet" (la suite est jouée sans elle, ou tournoi terminé), ou, quand la sheet ne permet pas de conclure :
+   * "noscore", "lost" (défaite, repêchage inconnu), "waiting" (qualifications, groupes ou round inconnu joués).
+   */
+  function statusOf(schedule, matches, { now, zone = null }) {
+    const style = dateStyle(schedule.rows.map((r) => r.when), now);
+    const rows = schedule.rows.filter((r) => !r.h.lobby).map((r) => {
+      const round = roundOf(r.label) || roundOf(r.tab.name);
+      const { start } = parseWhen(r.when, zone ?? r.zone, style, now);
+      return { names: r.names, score: r.score, division: divisionOf(r.tab.name), round, rank: rankOf(round), dated: start !== null, over: !isLive({ done: r.done, start }, now) };
+    });
+    const byDate = (a, b) => (a.start ?? Infinity) - (b.start ?? Infinity);
+    const byRank = (a, b) => rankOf(a.round) - rankOf(b.round);
+    const next = matches.filter((m) => isLive(m, now)).sort((a, b) => byDate(a, b) || byRank(a, b))[0];
+    if (next) return { state: "live", division: next.division, stage: next.round && roundName(next.round) };
+
+    const played = [...matches].sort(matches.every((m) => m.start !== null) ? byDate : byRank);
+    const scored = played.filter((m) => m.score);
+    const last = scored[scored.length - 1] || played[played.length - 1];
+    const division = last ? last.division : "";
+    const rank = last ? rankOf(last.round) : -1;
+    // Passé mais sans score : résultat pas encore saisi, ou match « si nécessaire » du même round, jamais joué.
+    const unscored = last && played.slice(played.indexOf(last)).some((m) => !m.score && !m.lobby && (rankOf(m.round) > rank || m.start > now - 7 * 24 * HOUR));
+
+    const own = rows.filter((r) => r.rank >= 0 && (!last || r.division === division));
+    const reached = Math.max(-1, ...own.filter((r) => r.over).map((r) => r.rank)); // round le plus avancé déjà commencé
+    const end = Math.max(-1, ...own.map((r) => r.rank));
+    // En finale, une ligne vide après un match joué est un match « si nécessaire », pas la suite du tournoi.
+    const current = own.filter((r) => !r.over && r.rank >= Math.max(rank, reached) && (r.rank < end || reached < end || r.dated)).sort((a, b) => a.rank - b.rank)[0];
+    const following = Math.min(...own.filter((r) => r.rank > rank).map((r) => r.rank));
+    const missed = own.some((r) => r.rank === following) && own.every((r) => r.rank !== following || r.over); // round suivant joué sans nous
+
+    const defeats = scored.filter((m) => rankOf(m.round) >= BRACKET && m.score[0] < m.score[1]);
+    const losses = defeats.some((m) => m.lower) ? 2 : defeats.length; // perdre en repêchage élimine
+    const again = losses === 1 ? hasLosersBracket(rows) : null;
+    let state = "in";
+    if (!last) state = "new";
+    else if (rank > SEMI && rank === end) state = "final";
+    else if (losses > 1 || again === false) state = "out";
+    else if (missed || last.start < now - 45 * 24 * HOUR) state = "quiet";
+    else if (unscored || (!last.score && !last.lobby)) state = "noscore";
+    else if (last.lobby || rank < BRACKET) state = "waiting";
+    else if (losses) state = again ? "lower" : "lost";
+    return { state, division, stage: current ? roundName(current.round) : null, last: last && { title: last.title, opp: last.opp, score: last.score } };
   }
 
   /* ---------- Mappools ---------- */
@@ -411,6 +490,7 @@
       sides: [...sides.values()].sort((a, b) => a.localeCompare(b)),
       hasSchedule: schedule.headers > 0,
       matches,
+      status: statusOf(schedule, matches, opts),
       pools: findPools(tabs),
     };
   }

@@ -64,7 +64,7 @@
       const pools = {};
       matches.forEach((m) => { if (res.pools[m.round]) pools[m.round] = res.pools[m.round]; });
       Object.assign(t, {
-        name: book.title, teams: res.teams, matches, pools, found: res.matches.length, hasSchedule: res.hasSchedule,
+        name: book.title, teams: res.teams, matches, pools, found: res.matches.length, hasSchedule: res.hasSchedule, status: res.status,
         sides: res.teams.length ? [] : res.sides, guess: res.guess, okAt: now, error: null,
       });
     } catch (e) {
@@ -220,6 +220,29 @@
     return form(({ team }) => reread(t, { team }), el("label", { className: "field" }, "Ton équipe dans ce tournoi", s), btn("Valider l'équipe", null, true));
   }
 
+  const STATES = {
+    in: "Toujours en lice : ton prochain match n'est pas encore planifié.",
+    lower: "Une défaite, mais ce tournoi a un repêchage : tu es sans doute encore en lice. Ton prochain match n'est pas encore planifié.",
+    out: "Éliminé de ce tournoi.",
+    final: "Tu as joué le dernier round de ce tournoi.",
+    new: "Ton équipe n'est pas encore dans le planning.",
+    noscore: "Ton dernier match est passé, mais son résultat n'est pas encore dans la sheet.",
+    lost: "Pas de prochain match planifié. La sheet ne dit pas si ta défaite t'élimine.",
+    quiet: "Pas d'autre match pour ton équipe dans la sheet pour le moment.",
+    waiting: "Ton prochain match n'est pas encore dans la sheet.",
+  };
+
+  /** Stade du tournoi et situation de l'équipe. */
+  function statusLines({ status: s, matches }) {
+    if (!s) return [];
+    const last = !matches.length && s.last;
+    return [
+      s.stage && el("p", { className: "match-stage" }, `Stade : ${[s.stage, s.division].filter(Boolean).join(" · ")}`),
+      !matches.length && STATES[s.state] && el("p", {}, STATES[s.state]),
+      last && soft(`Dernier match : ${last.title}${last.score ? `, ${last.score[0] > last.score[1] ? "victoire" : "défaite"} ${last.score.join(" à ")}` : ""}${last.opp ? ` contre ${last.opp}` : ""}.`),
+    ];
+  }
+
   function tournamentCard(t) {
     const known = t.teams && t.teams.length;
     return el("div", { className: "match" },
@@ -230,7 +253,7 @@
       t.okAt && !t.hasSchedule && soft("Pas encore de planning reconnu dans cette sheet. Tu peux ajouter tes matchs à la main."),
       t.okAt && !known && warn(t.guess ? `Ton équipe est peut-être « ${t.guess} ». Vérifie et valide.` : `L'équipe de « ${state.pseudo} » n'a pas été trouvée dans cette sheet.`),
       t.okAt && !known && teamPicker(t),
-      t.okAt && known && t.hasSchedule && !t.matches.length && soft("Pas de prochain match prévu."),
+      ...(t.okAt && known && t.hasSchedule ? statusLines(t) : []),
       fold(`zone${t.id}`, "Réglages de ce tournoi", zoneSelect(t),
         el("div", { className: "row" }, known && btn("Changer d'équipe", () => {
           const team = prompt("Nom exact de ton équipe dans la sheet (vide : recherche automatique)", t.teams[0]);
