@@ -278,6 +278,22 @@ a.chip:hover { border-color: var(--accent-2); color: var(--text); }
 .zoom-link { cursor: zoom-in; }
 
 /* ---------- Mes matchs osu! (matchs.html) ---------- */
+/* Cadres et boutons repris de l'app Decidueye : vert sapin, onglet menthe pâle, bouton principal orange. */
+.matchs-page {
+  --panel: #20312b;
+  --panel-2: #2b3f37;
+  --line: #42534d;
+  --bg-deep: #16221e;
+  --mint: #8fbfa3;
+  --radius: 20px;
+  --shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+}
+.matchs-page .match { box-shadow: var(--shadow); }
+.matchs-page .btn { min-height: 42px; border-radius: 13px; }
+.matchs-page .btn-primary { background: linear-gradient(#eaa072, #db8b59); border-color: transparent; color: #2c0f00; }
+.matchs-page .btn-primary:hover { background: #f0ac80; }
+.matchs-page .field input, .matchs-page .field select { border-radius: 13px; }
+.matchs-page .field :focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
 .matchs { max-width: 680px; }
 .matchs p { margin: 4px 0; }
 .match-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
@@ -295,6 +311,7 @@ a.chip:hover { border-color: var(--accent-2); color: var(--text); }
 .matchs .match-warn { margin: 8px 0; padding: 8px 12px; background: #33270f; border-radius: 9px; color: #ffd58a; font-size: 14px; }
 .matchs .chips { margin: 6px 0; }
 .with-side .lead { display: none; } /* mode d'emploi : inutile une fois le pseudo connu */
+.matchs-page:not(.with-side) .match-bar .btn { display: none; } /* rien à actualiser avant d'avoir donné un pseudo */
 .match-side { margin-top: 36px; }
 .match-side .eyebrow { margin: 0; }
 .match-side h2 { margin: 8px 0 14px; font: 800 24px/1.15 var(--font-display); }
@@ -313,21 +330,31 @@ a.chip:hover { border-color: var(--accent-2); color: var(--text); }
 .match details[open] > summary::after { transform: rotate(45deg); }
 .match summary:hover { color: var(--accent); }
 .match-side .match-tours > :first-child { margin-top: 0; }
-.match-options { margin-top: 36px; }
-.match-side .match-tools { padding: 6px; }
-.match-tools details { border-radius: 10px; }
-.match-side .match-tools details { margin: 0; padding: 0; border: 0; }
-.match-side .match-tools details + details { margin-top: 2px; }
-.match-side .match-tools details[open] { padding: 0 10px 12px; background: var(--bg-deep); }
-.match-tools summary { padding: 8px 10px; border-radius: 10px; font-size: 14px; transition: background var(--fade-duration) var(--fade-ease); }
-.match-tools details[open] summary { margin: 0 -10px 6px; }
-.match-tools summary:hover { background: var(--accent-soft); }
-.match-tools summary::before { content: ""; flex: none; width: 34px; height: 34px; border-radius: 9px; background: var(--accent-soft) center / 18px no-repeat; }
-/* Icônes : trait de la couleur --accent */
-.match-tools [data-key="addT"] summary::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235ee6a8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E"); }
-.match-tools [data-key="addM"] summary::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235ee6a8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'/%3E%3C/svg%3E"); }
-.match-tools [data-key="me"] summary::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235ee6a8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6'/%3E%3C/svg%3E"); }
-.match-tools [data-key="share"] summary::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235ee6a8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 2h10v20H7zM11 18h2'/%3E%3C/svg%3E"); }
+/* Barre d'options : onglets côte à côte ; le formulaire ouvert occupe toute la largeur, sous les onglets. */
+.match-tools { --cols: 4; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); align-items: start; margin-bottom: 32px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+.match-tools[hidden] { display: none; }
+.match-tools summary { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 46px; padding: 6px 10px; border-radius: 14px; color: #a9c4b6; font-weight: 600; font-size: 14px; line-height: 1.25; list-style: none; cursor: pointer; transition: background var(--fade-duration) var(--fade-ease); }
+.match-tools summary::-webkit-details-marker { display: none; }
+.match-tools summary:hover { background: var(--panel-2); color: var(--text); }
+.match-tools [open] > summary { background: var(--mint); color: var(--bg); }
+.match-tools summary::before { content: ""; flex: none; width: 18px; height: 18px; background: currentColor; mask: var(--icon) center / contain no-repeat; }
+.match-tools [data-key="addT"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235ee6a8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E"); }
+.match-tools [data-key="addM"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235ee6a8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'/%3E%3C/svg%3E"); }
+.match-tools [data-key="me"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235ee6a8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 4-6 8-6s8 2 8 6'/%3E%3C/svg%3E"); }
+.match-tools [data-key="share"] { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235ee6a8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M7 2h10v20H7zM11 18h2'/%3E%3C/svg%3E"); }
+.tool-panel { --i: 0; width: calc(var(--cols) * 100%); margin-left: calc(var(--i) * -100%); padding: 16px 14px 4px; }
+.match-tools > :nth-child(2) .tool-panel { --i: 1; }
+.match-tools > :nth-child(3) .tool-panel { --i: 2; }
+.match-tools > :nth-child(4) .tool-panel { --i: 3; }
+.tool-panel form { display: flex; flex-wrap: wrap; align-items: end; gap: 0 12px; }
+.tool-panel .field { flex: 1 1 260px; }
+.tool-panel .btn { margin-bottom: 14px; }
+.tool-panel p { margin: 0 0 12px; }
+@media (max-width: 1100px) {
+  .match-tools { --cols: 2; }
+  .match-tools > :nth-child(3) .tool-panel { --i: 0; }
+  .match-tools > :nth-child(4) .tool-panel { --i: 1; }
+}
 .field { display: block; margin: 0 0 14px; font-size: 14px; }
 .field input, .field select { display: block; width: 100%; margin-top: 5px; padding: 10px 12px; background: var(--bg-deep); border: 1px solid #5b7468; border-radius: 10px; color: var(--text); font-size: 16px; }
 .match-maps { container-type: inline-size; margin: 0; padding: 0; list-style: none; font-size: 14px; }
@@ -344,19 +371,12 @@ a.chip:hover { border-color: var(--accent-2); color: var(--text); }
   .match-maps li > :last-child { text-align: right; }
 }
 
-/* Grand écran : tournois et formulaires à gauche, à hauteur du titre ; ils restent visibles pendant le défilement. */
+/* Grand écran : options en haut, puis tournois à gauche (visibles pendant le défilement) et matchs à droite. */
 @media (min-width: 1180px) {
-  .with-side { display: grid; grid-template: auto 1fr / 320px minmax(0, 680px); column-gap: 36px; justify-content: center; max-width: 1160px; }
+  .with-side { display: grid; grid-template: auto auto 1fr / 332px minmax(0, 680px); column-gap: 24px; justify-content: center; max-width: 1160px; } /* 332 = 320 + 12 pour la barre de défilement */
+  .with-side > .match-tools { grid-column: 1 / 3; }
   .with-side > .page-head, .with-side > #matchs { grid-column: 2; }
-  .with-side > .match-side { grid-area: 1 / 1 / 3 / 2; align-self: start; position: sticky; top: 76px; max-height: calc(100vh - 160px); margin: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-}
-
-/* Très grand écran : les options ont leur propre colonne, à gauche des tournois. */
-@media (min-width: 1680px) {
-  .with-side { grid-template-columns: 668px minmax(0, 680px); column-gap: 24px; max-width: 1440px; } /* 300 + 36 + 320, et 12 pour la barre de défilement */
-  .with-side > .match-side { display: grid; grid-template: auto auto 1fr / 300px 320px; column-gap: 36px; }
-  .match-side > .eyebrow, .match-side > h2, .match-tours { grid-column: 2; }
-  .match-side > .match-options { grid-area: 1 / 1 / 4 / 2; align-self: start; position: sticky; top: 0; margin: 0; }
+  .with-side > .match-side { grid-area: 2 / 1 / 4 / 2; align-self: start; position: sticky; top: 76px; max-height: calc(100vh - 160px); margin: 0; overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 }
 
 /* ---------- Recherche (Ctrl+K) ---------- */

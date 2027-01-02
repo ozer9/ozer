@@ -11,6 +11,7 @@
   const EVERY = 15 * 60e3;
   const root = document.getElementById("matchs");
   const settings = document.getElementById("matchs-side");
+  const tools = document.getElementById("matchs-tools");
   const page = root.closest("main");
 
   /* ---------- Réglages ---------- */
@@ -365,13 +366,17 @@
     btn("Voir mes matchs", null, true)),
     soft("Pas de compte ni de connexion osu!. Tes réglages restent dans ce navigateur, et les sheets sont lues directement chez Google. Les images des maps viennent d'osu!, avec l'aide d'osu.direct.")));
     settings.replaceChildren();
-    settings.hidden = true;
+    tools.replaceChildren();
+    settings.hidden = tools.hidden = true;
     page.classList.remove("with-side");
   }
 
+  /** Onglet de la barre d'options ; `name` : en ouvrir un referme l'autre. */
+  const tool = (key, title, ...kids) => Object.assign(fold(key, title, el("div", { className: "tool-panel" }, ...kids)), { name: "outils" });
+
   function render() {
     if (!state.pseudo) return renderWelcome();
-    settings.hidden = false;
+    settings.hidden = tools.hidden = false;
     page.classList.add("with-side");
     const open = new Set([...page.querySelectorAll("details[open]")].map((d) => d.dataset.key));
     const now = Date.now();
@@ -389,12 +394,13 @@
     settings.replaceChildren(
       el("p", { className: "eyebrow" }, "// suivi"),
       el("h2", {}, "Tournois suivis"),
-      el("div", { className: "match-tours" }, state.tournaments.map(tournamentCard)),
-      el("div", { className: "match-options" }, el("p", { className: "eyebrow" }, "// outils"), el("h2", {}, "Options"), el("div", { className: "match match-tools" },
-        fold("addT", "Ajouter un tournoi", form(({ url }) => addTournament(url),
+      el("div", { className: "match-tours" }, state.tournaments.map(tournamentCard)));
+
+    tools.replaceChildren(
+      tool("addT", "Ajouter un tournoi", form(({ url }) => addTournament(url),
           field("Lien de la main sheet", { name: "url", type: "url", required: true, placeholder: "https://docs.google.com/spreadsheets/d/…" }),
           btn("Ajouter le tournoi", null, true))),
-        fold("addM", "Ajouter un match à la main", form((f) => {
+      tool("addM", "Ajouter un match à la main", form((f) => {
           const start = parseLocal(f.when);
           if (start === null) return;
           state.manual.push({ key: String(Date.now()), tour: f.tour.trim() || "Match ajouté à la main", us: f.us.trim() || state.pseudo, opp: f.opp.trim(), title: f.round.trim(), start });
@@ -405,18 +411,18 @@
         field("Tournoi", { name: "tour" }), field("Ton équipe", { name: "us" }), field("Adversaire", { name: "opp", required: true }),
         field("Round", { name: "round" }), field("Date et heure, à ton heure", { name: "when", type: "datetime-local", required: true }),
         btn("Ajouter le match", null, true))),
-        fold("me", `Joueur : ${state.pseudo}`, form(({ pseudo }) => setPseudo(pseudo),
+      tool("me", `Joueur : ${state.pseudo}`, form(({ pseudo }) => setPseudo(pseudo),
           field("Pseudo osu!", { name: "pseudo", required: true, pattern: ".*\\S.*", value: state.pseudo }), btn("Changer de pseudo", null, true))),
-        fold("share", "Ouvrir sur un autre appareil",
+      tool("share", "Ouvrir sur un autre appareil",
           soft("Ce lien contient ton pseudo et tes tournois, pas tes corrections ni les matchs ajoutés à la main."),
           btn("Copier le lien", async () => {
             try { await navigator.clipboard.writeText(shareLink()); say("Lien copié."); } catch { prompt("Copie ce lien :", shareLink()); }
-          })))));
+          })));
     page.querySelectorAll("details").forEach((d) => { d.open = open.has(d.dataset.key); });
   }
 
   /* ---------- Démarrage ---------- */
-  root.append(el("div", { className: "match-bar" }, status, btn("Actualiser", () => { if (!waiting) refresh(); })), alertBox, list);
+  root.append(el("div", { className: "match-bar" }, status, btn("Actualiser", () => { if (!waiting) refresh(); }, true)), alertBox, list);
   importLink();
   render();
   refresh();

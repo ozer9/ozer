@@ -6,7 +6,7 @@
   <title>Matchs de tournois osu! — ozer</title>
   <meta name="description" content="Suis tes prochains matchs de tournois osu! : horaires, adversaires, arbitres et mappools, lus dans les main sheets.">
   <link rel="icon" href="assets/img/favicon.png">
-  <link rel="stylesheet" href="assets/css/style.css?v=15">
+  <link rel="stylesheet" href="assets/css/style.css?v=16">
 </head>
 <!-- data-root : chemin vers la racine du site depuis cette page -->
 <body data-root="">
@@ -16,6 +16,9 @@
     <header id="topbar" class="topbar"></header>
 
     <main class="content matchs-page">
+      <!-- Barre d'options, tout en haut -->
+      <section id="matchs-tools" class="match-tools" aria-label="Options" hidden></section>
+
       <header class="page-head">
         <p class="eyebrow">// tournois</p>
         <h1 class="display">Mes matchs osu!</h1>
@@ -27,14 +30,14 @@
         <noscript><p class="empty">Cette page a besoin de JavaScript.</p></noscript>
       </div>
 
-      <!-- Tournois suivis et formulaires : à gauche sur grand écran, sous les matchs sinon -->
-      <aside id="matchs-side" class="matchs match-side" aria-label="Tournois et réglages" hidden></aside>
+      <!-- Tournois suivis : à gauche sur grand écran, sous les matchs sinon -->
+      <aside id="matchs-side" class="matchs match-side" aria-label="Tournois suivis" hidden></aside>
     </main>
   </div>
 
-  <script src="assets/js/skins.js?v=15"></script>
-  <script src="assets/js/app.js?v=15"></script>
-  <script src="assets/js/sheets.js?v=15"></script>
-  <script src="assets/js/matchs.js?v=15"></script>
+  <script src="assets/js/skins.js?v=16"></script>
+  <script src="assets/js/app.js?v=16"></script>
+  <script src="assets/js/sheets.js?v=16"></script>
+  <script src="assets/js/matchs.js?v=16"></script>
 </body>
 </html>
