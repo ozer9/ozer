@@ -65,5 +65,5 @@ Les 46 outils ont été retirés du site. Ils restent dans l'historique git, au 
 
 ## Police
 
-Hey Comic par Khurasan (`assets/fonts/hey-comic.ttf`), gratuite pour usage personnel seulement ;
+MADE Tommy Soft par MadeType (`assets/fonts/made-tommy-soft-*.otf`), gratuite pour usage personnel seulement ;
 pour un usage commercial, acheter la licence auprès de l'auteur.
