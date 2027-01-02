@@ -2,7 +2,7 @@
    Lecture des main sheets osu! (Google Sheets publiques), sans serveur.
    Chaque tournoi a sa mise en page : on repère les colonnes par
    leurs titres (plusieurs langues), jamais par leur position.
-   Utilisé par matchs.js. Ne connaît ni la page ni le stockage.
+   Utilisé par matchs.js et historique.js. Ne connaît ni la page ni le stockage.
    ========================================================= */
 (() => {
   "use strict";
@@ -579,7 +579,7 @@
     return matches.filter((m) => isLive(m, now));
   }
 
-  const api = { roundName, findRosters, playerIds, download, analyse, mergeMatches, isLive, sheetUrl, sheetId, parseCsv, parseWhen, dateStyle, readSchedule, sidesOf, findTeams, zoneOf, norm, isTeamTab };
+  const api = { get, roundName, findRosters, playerIds, download, analyse, mergeMatches, isLive, sheetUrl, sheetId, parseCsv, parseWhen, dateStyle, readSchedule, sidesOf, findTeams, zoneOf, norm, isTeamTab };
   if (typeof module === "object") module.exports = api; // tests
   else window.Sheets = api;
 })();

@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Historique de tournois — ozer</title>
+  <meta name="description" content="Garde l'historique de tes tournois osu! : résultats, équipes et coéquipiers, saisis à la main ou lus dans ta Google Sheet.">
+  <link rel="icon" href="assets/img/favicon.png">
+  <link rel="stylesheet" href="assets/css/style.css?v=21">
+</head>
+<!-- data-root : chemin vers la racine du site depuis cette page -->
+<body data-root="">
+  <aside id="sidebar" class="sidebar"></aside>
+
+  <div class="page">
+    <header id="topbar" class="topbar"></header>
+
+    <main class="content">
+      <header class="page-head">
+        <p class="eyebrow">// tournois</p>
+        <h1 class="display">Historique de tournois</h1>
+        <p class="lead">Tous tes tournois osu! au même endroit : résultats, équipes et coéquipiers.</p>
+      </header>
+
+      <!-- Tout est construit par assets/js/historique.js -->
+      <div id="historique">
+        <noscript><p class="empty">Cette page a besoin de JavaScript.</p></noscript>
+      </div>
+    </main>
+  </div>
+
+  <script src="assets/js/skins.js?v=21"></script>
+  <script src="assets/js/app.js?v=21"></script>
+  <script src="assets/js/sheets.js?v=21"></script>
+  <script src="assets/js/historique.js?v=21"></script>
+</body>
+</html>

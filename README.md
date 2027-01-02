@@ -9,6 +9,7 @@ HTML, CSS et JavaScript simples : pas de framework, pas de build, aucune dépend
 ├── index.html          Accueil : grille des skins (?tag=… : filtrée, depuis les tags des fiches)
 ├── skin.html           Fiche d'un skin (?id=…)
 ├── matchs.html         Mes matchs osu! : prochains matchs de tournois, lus dans les main sheets
+├── historique.html     Historique de tournois du visiteur (?exemple : celui d'ozer)
 ├── 404.html            Page introuvable ; les anciennes adresses /outils/… mènent à l'accueil
 ├── osu-skins.html      Ancienne adresse des skins : redirige vers l'accueil
 ├── CNAME               Nom de domaine
@@ -18,6 +19,7 @@ HTML, CSS et JavaScript simples : pas de framework, pas de build, aucune dépend
     ├── js/app.js       Menu, recherche Ctrl+K, grille, fiche
     ├── js/sheets.js    Lecture des main sheets (Google Sheets publiques)
     ├── js/matchs.js    Page Mes matchs osu!
+    ├── js/historique.js  Page Historique de tournois
     └── skins/<id>/     Les fichiers d'un skin
 ```
 
@@ -43,6 +45,12 @@ dans son navigateur (`localStorage`). `sheets.js` reconnaît les colonnes par le
 c'est là qu'il faut ajouter le titre manquant (`ROLES`, `SIDE`).
 La liste des onglets vient d'une page Google non documentée (`/htmlview`) : si plus aucune sheet ne se lit, regarder `parseTabs`.
 
+## Historique de tournois
+
+Chaque visiteur a le sien, gardé dans son navigateur (`localStorage`) : tournois saisis à la main, et/ou lus dans sa copie
+du modèle de Squink (onglets `tourneys` et `players`, colonnes reconnues par leurs titres). `historique.html?exemple` montre
+la sheet d'ozer (`EXAMPLE` dans `historique.js`) : elle doit rester lisible par « Tous les utilisateurs disposant du lien ».
+
 ## Voir le site en local
 
 ```
@@ -54,7 +62,7 @@ puis http://localhost:8000
 ## Mettre en ligne
 
 **À chaque modification d'un fichier CSS ou JavaScript**, augmenter le numéro `?v=2` dans `index.html`,
-`skin.html`, `matchs.html` et `404.html` (le même partout). Sinon, pendant 10 minutes, un navigateur peut mélanger la nouvelle page
+`skin.html`, `matchs.html`, `historique.html` et `404.html` (le même partout). Sinon, pendant 10 minutes, un navigateur peut mélanger la nouvelle page
 et l'ancien script, et afficher un accueil vide.
 
 GitHub Pages publie la branche `main`. Limite : environ 1 Go pour le site, soit à peu près 70 skins de 14 Mo.

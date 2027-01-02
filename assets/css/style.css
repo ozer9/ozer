@@ -397,6 +397,59 @@ a.chip:hover { border-color: var(--accent-2); color: var(--text); }
   .with-side > .match-side { grid-area: 2 / 1 / 4 / 2; align-self: start; position: sticky; top: 76px; max-height: calc(100vh - 160px); margin: 0; overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 }
 
+/* ---------- Historique de tournois (historique.html) ---------- */
+.res-gold { --res: #ffc94d; }
+.res-silver { --res: #c9d3d8; }
+.res-bronze { --res: #f0a06a; }
+.res-out { --res: #ff7b7b; }
+.res-live { --res: var(--accent); }
+.res-soon { --res: #6fdcf5; }
+.hist-actions { margin: 0 0 20px; }
+.hist-error { margin: 0 0 16px; padding: 10px 14px; background: #33270f; border-radius: 9px; color: #ffd58a; font-size: 14px; }
+.hist-error:empty { display: none; }
+.hist-help { margin: 16px 0; color: var(--muted); font-size: 14px; }
+.ask-dialog.hist-dialog { width: min(600px, 92vw); }
+.hist-dialog form > p:first-child { margin-bottom: 16px; }
+.hist-dialog .hist-error { font: 14px/1.5 var(--font-sans); }
+.hist-dialog .hist-error:empty { margin: 0; }
+.hist-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 0 14px; align-items: end; }
+.hist-wide { grid-column: 1 / -1; }
+.hist-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 0 0 24px; }
+.hist-stats div { padding: 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.hist-stats dt { color: var(--muted); font-size: 13px; }
+.hist-stats dd { margin: 0; color: var(--res, var(--text)); font: 800 26px/1.2 var(--font-display); }
+.hist-list, .hist-team, .hist-mates { margin: 0; padding: 0; list-style: none; }
+.hist-list { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); }
+.hist { display: grid; grid-template-columns: 104px minmax(0, 1fr) 140px 110px; gap: 6px 20px; padding: 16px 18px; background: var(--panel); overflow-wrap: anywhere; }
+.hist:nth-child(even) { background: var(--panel-2); }
+.hist p { margin: 0; }
+.hist h2 { margin: 0; font: 600 17px/1.35 var(--font-display); }
+.hist-when, .hist-info { color: var(--muted); font-size: 14px; }
+.hist-when b, .hist-info span { display: block; }
+.hist-when b { color: var(--text); }
+.hist-main { display: grid; gap: 6px; }
+.hist-main > p { color: var(--muted); font-size: 14px; }
+.hist-main > .hist-note { padding-left: 10px; border-left: 2px solid var(--accent-2); color: var(--text); }
+.hist-result { color: var(--res, var(--text)); font-weight: 700; text-align: right; }
+.hist-links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.hist-links button { padding: 0; background: none; border: 0; color: var(--muted); font-size: 14px; text-decoration: underline; cursor: pointer; }
+.hist-links button:hover { color: var(--text); }
+.hist-team { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 4px 12px; font-size: 14px; }
+.hist-team a, .hist-mates a { display: flex; align-items: center; gap: 8px; color: var(--text); text-decoration: none; }
+.hist-team a:hover, .hist-mates a:hover { color: var(--accent); }
+.flag { flex: none; width: 20px; height: 14px; object-fit: contain; }
+.hist-title { margin: 36px 0 14px; font: 800 24px/1.15 var(--font-display); }
+.hist-mates { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 8px; }
+.hist-mates li { padding: 9px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.hist-mates small { margin-left: auto; color: var(--muted); font-size: 13px; white-space: nowrap; }
+@media (max-width: 860px) { /* téléphone : date et résultat en haut, le reste dessous */
+  .hist { grid-template-columns: minmax(0, 1fr) auto; }
+  .hist-when b { display: inline; margin-right: 8px; }
+  .hist-result { grid-area: 1 / 2; }
+  .hist-main, .hist-info { grid-column: 1 / 3; }
+  .hist-info { display: flex; flex-wrap: wrap; gap: 0 14px; }
+}
+
 /* ---------- Recherche (Ctrl+K) ---------- */
 .search-dialog {
   width: min(560px, 92vw);
