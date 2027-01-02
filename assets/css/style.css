@@ -285,23 +285,32 @@ a.chip:hover { border-color: var(--accent-2); color: var(--text); }
 .match { margin: 14px 0; padding: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow-wrap: anywhere; }
 .match h2 { margin: 2px 0; font: 600 18px/1.3 var(--font-display); }
 .match-next { border: 2px solid var(--accent); }
+/* Infos à gauche, compte à rebours ou liens à droite ; l'un sous l'autre si la place manque. */
+.match-split { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 20px; }
+.match-split > :first-child { flex: 1 1 320px; }
 .match-next h2 { font-size: 26px; }
 .match-soft { color: var(--muted); font-size: 14px; }
-.match-count { color: var(--accent); font-weight: 600; }
-.match-next .match-count { font-size: 20px; }
+.match-count { color: var(--accent); font-weight: 600; font-size: 18px; }
+.match-next .match-count { font-size: 26px; }
 .matchs .match-warn { margin: 8px 0; padding: 8px 12px; background: #33270f; border-radius: 9px; color: #ffd58a; font-size: 14px; }
-.matchs .chips { margin: 10px 0; }
+.matchs .chips { margin: 6px 0; }
+.with-side .lead { display: none; } /* mode d'emploi : inutile une fois le pseudo connu */
 .match-side { margin-top: 36px; }
 .match-side .eyebrow { margin: 0; }
 .match-side h2 { margin: 8px 0 14px; font: 800 24px/1.15 var(--font-display); }
-.match-side .match { margin: 12px 0; padding: 14px 16px 6px; }
+.match-side .match { margin: 12px 0; padding: 14px 16px; }
 .match-stage { font-weight: 600; color: var(--accent); }
 .match-side .btn { padding: 8px 12px; }
 .match-side .row { gap: 8px; margin: 0; }
 .match-side details[open] { padding-bottom: 14px; }
 .match details { margin-top: 10px; border-top: 1px solid var(--line); }
 .match details:first-child { margin-top: 0; border-top: 0; }
-.match summary { padding: 10px 0; cursor: pointer; }
+.match details + details { margin-top: 0; }
+.match details:last-child { margin-bottom: -10px; }
+.match summary { display: flex; align-items: center; gap: 12px; padding: 10px 0; list-style: none; cursor: pointer; }
+.match summary::-webkit-details-marker { display: none; }
+.match summary::after { content: ""; flex: none; width: 7px; height: 7px; margin: 0 4px 0 auto; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform var(--fade-duration) var(--fade-ease); }
+.match details[open] > summary::after { transform: rotate(45deg); }
 .match summary:hover { color: var(--accent); }
 .match-side .match-tours > :first-child { margin-top: 0; }
 .match-options { margin-top: 36px; }
@@ -310,13 +319,10 @@ a.chip:hover { border-color: var(--accent-2); color: var(--text); }
 .match-side .match-tools details { margin: 0; padding: 0; border: 0; }
 .match-side .match-tools details + details { margin-top: 2px; }
 .match-side .match-tools details[open] { padding: 0 10px 12px; background: var(--bg-deep); }
-.match-tools summary { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 10px; font-size: 14px; list-style: none; transition: background var(--fade-duration) var(--fade-ease); }
+.match-tools summary { padding: 8px 10px; border-radius: 10px; font-size: 14px; transition: background var(--fade-duration) var(--fade-ease); }
 .match-tools details[open] summary { margin: 0 -10px 6px; }
-.match-tools summary::-webkit-details-marker { display: none; }
 .match-tools summary:hover { background: var(--accent-soft); }
 .match-tools summary::before { content: ""; flex: none; width: 34px; height: 34px; border-radius: 9px; background: var(--accent-soft) center / 18px no-repeat; }
-.match-tools summary::after { content: ""; flex: none; width: 7px; height: 7px; margin: 0 4px 0 auto; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); transition: transform var(--fade-duration) var(--fade-ease); }
-.match-tools details[open] summary::after { transform: rotate(45deg); }
 /* Icônes : trait de la couleur --accent */
 .match-tools [data-key="addT"] summary::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235ee6a8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E"); }
 .match-tools [data-key="addM"] summary::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235ee6a8' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'/%3E%3C/svg%3E"); }
