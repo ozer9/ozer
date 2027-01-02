@@ -111,6 +111,40 @@
     render();
   }
 
+  /* ---------- Coéquipiers donnés par un lien de profil ---------- */
+  const PROFILES = "historique-osu-joueurs"; // { numéro: { name, rank, flag, at } }
+  const DAY = 24 * 3600e3;
+  let profiles = {};
+  try { profiles = JSON.parse(localStorage.getItem(PROFILES)) || {}; } catch { /* redemandés */ }
+  const profileId = (text) => (String(text).match(/osu\.ppy\.sh\/u(?:sers)?\/(\d+)/i) || [])[1];
+
+  /** Pseudo et rang chez osu!track, pays chez osuworld (absent pour certains joueurs). osu! ne répond pas aux autres sites. */
+  async function fetchProfile(id) {
+    const get = async (url, method = "GET") => {
+      const res = await fetch(url, { method, signal: AbortSignal.timeout(10000) });
+      if (!res.ok) throw new Error(`${new URL(url).host} a répondu ${res.status}`);
+      return res.json();
+    };
+    const query = `user=${id}&mode=0`;
+    const country = get(`https://osuworld.octo.moe/api/users/${id}`).then((u) => u.country_id, () => "");
+    const { username } = await get(`https://osutrack-api.ameo.dev/update?${query}`, "POST"); // relève le rang du jour
+    const from = new Date(Date.now() - 30 * DAY).toISOString().slice(0, 10);
+    const last = (await get(`https://osutrack-api.ameo.dev/stats_history?${query}&from=${from}`)).pop();
+    return { name: username, rank: last && last.pp_rank ? last.pp_rank.toLocaleString("en-US") : "", flag: await country, at: Date.now() };
+  }
+
+  /** Un profil à la fois, au plus une fois par jour. En cas d'échec, le dernier rang connu reste affiché. */
+  const asked = new Set();
+  async function loadProfiles() {
+    for (const id of new Set(state.manual.flatMap((t) => t.players.map(profileId)).filter(Boolean))) {
+      if (asked.has(id) || Date.now() - ((profiles[id] || {}).at || 0) < DAY) continue;
+      asked.add(id);
+      try { profiles[id] = await fetchProfile(id); } catch (e) { console.error(e); continue; }
+      try { localStorage.setItem(PROFILES, JSON.stringify(profiles)); } catch { /* gardés jusqu'à la fermeture de la page */ }
+      render();
+    }
+  }
+
   /* ---------- Fenêtres ---------- */
   const RESULT_NAMES = ["Upcoming", "Ongoing", "DNQ", "Group Stage", "Round of 64", "Round of 32", "Round of 16", "Quarterfinals", "Semifinals", "4th Place", "3rd Place", "2nd Place", "1st Place"];
 
@@ -124,13 +158,14 @@
       if (!f.name) throw new Error("Donne un nom au tournoi.");
       const entry = { ...f, id: t ? t.id : crypto.randomUUID(), players: f.players.split(",").map((p) => p.trim()).filter(Boolean) };
       update((s) => { s.manual = t ? s.manual.map((x) => (x.id === t.id ? entry : x)) : [...s.manual, entry]; });
+      loadProfiles();
     },
     el("div", { className: "hist-fields" },
       field("Nom du tournoi", "name", { required: true }), field("Date", "date", { type: "date" }),
       field("Ton équipe", "team"), result, choices,
       field("Format", "format", { placeholder: "4v4" }), field("Taille des équipes", "size", { placeholder: "Teams of 8" }),
       field("Rangs", "range", { placeholder: "10k - 99.9k" }), field("Seed", "seed", { inputMode: "numeric" }),
-      Object.assign(field("Coéquipiers, sans toi, séparés par des virgules", "players", { value: t ? t.players.join(", ") : "" }), { className: "field hist-wide" }), field("Note", "notes"),
+      Object.assign(field("Coéquipiers, sans toi, séparés par des virgules : pseudo, ou lien du profil osu! pour avoir le rang", "players", { placeholder: "Saumon, https://osu.ppy.sh/users/…", value: t ? t.players.join(", ") : "" }), { className: "field hist-wide" }), field("Note", "notes"),
       field("Lien du forum", "forum", { type: "url", placeholder: "https://…" }), field("Lien de la main sheet", "sheet", { type: "url", placeholder: "https://…" }),
       field("Lien du bracket", "bracket", { type: "url", placeholder: "https://…" })));
   }
@@ -175,9 +210,20 @@
   function render() {
     const { players } = book;
     const me = players.length && players[0].username; // le modèle met le propriétaire de la sheet en premier
-    const known = new Map(players.map((p) => [p.username, p]));
+    const profileLink = (id) => `https://osu.ppy.sh/users/${id}`;
+    // Joueurs connus par pseudo ; la sheet passe avant les profils demandés.
+    const known = new Map([...Object.entries(profiles).map(([id, p]) => ({ username: p.name, rank: p.rank, flag: p.flag, "player link": profileLink(id) })), ...players].map((p) => [p.username, p]));
+    const nameOf = (text) => {
+      const id = profileId(text);
+      if (!id) return text;
+      const inSheet = players.find((p) => p["player id"] === id);
+      if (inSheet) return inSheet.username;
+      const name = (profiles[id] || {}).name || `Profil ${id}`; // pas encore lu, ou osu!track en panne
+      if (!known.has(name)) known.set(name, { "player link": profileLink(id) });
+      return name;
+    };
     // Du plus ancien au plus récent, sans date en premier : l'affichage est inversé plus bas.
-    const all = [...book.tourneys, ...state.manual].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const all = [...book.tourneys, ...state.manual.map((t) => ({ ...t, players: t.players.map(nameOf), source: t }))].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     const mates = new Map();
     for (const t of all) for (const name of new Set(t.players)) if (name !== me) mates.set(name, (mates.get(name) || 0) + 1);
 
@@ -197,7 +243,7 @@
         t.players.some((name) => name !== me) && el("ul", { className: "hist-team" }, t.players.map((name) => player(name))),
         t.notes && el("p", { className: "hist-note" }, t.notes),
         el("p", { className: "hist-links" }, link(t.forum, "Forum"), link(t.sheet, "Main sheet"), link(t.bracket, "Bracket"),
-          t.id && el("button", { type: "button", ariaLabel: `Modifier ${t.name}`, onclick: () => editTournament(t) }, "Modifier"),
+          t.id && el("button", { type: "button", ariaLabel: `Modifier ${t.name}`, onclick: () => editTournament(t.source) }, "Modifier"),
           t.id && el("button", { type: "button", ariaLabel: `Supprimer ${t.name}`, onclick: () => removeTournament(t) }, "Supprimer"))),
       el("p", { className: "hist-info" }, el("span", {}, [t.format, t.size].filter(Boolean).join(" · ")), el("span", {}, t.range), t.seed && el("span", {}, `Seed ${t.seed}`)),
       el("p", { className: `hist-result res-${resultOf(t)}` }, t.result));
@@ -222,6 +268,7 @@
   if (state.sheet) root.replaceChildren(el("p", { className: "empty" }, "Lecture de la sheet…"));
   else render();
   refresh();
+  loadProfiles();
   window.addEventListener("storage", (e) => {
     if (e.key !== STORE || isExample) return;
     const { sheet } = state;
@@ -229,5 +276,6 @@
     if (state.sheet !== sheet) book = { tourneys: [], players: [] };
     render();
     if (state.sheet !== sheet) refresh();
+    loadProfiles();
   });
 })();

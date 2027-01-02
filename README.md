@@ -50,6 +50,7 @@ La liste des onglets vient d'une page Google non documentée (`/htmlview`) : si 
 Chaque visiteur a le sien, gardé dans son navigateur (`localStorage`) : tournois saisis à la main, et/ou lus dans sa copie
 du modèle de Squink (onglets `tourneys` et `players`, colonnes reconnues par leurs titres). `historique.html?exemple` montre
 la sheet d'ozer (`EXAMPLE` dans `historique.js`) : elle doit rester lisible par « Tous les utilisateurs disposant du lien ».
+Un coéquipier saisi par lien de profil a son rang grâce à osu!track, et son drapeau grâce à osuworld (`fetchProfile`).
 
 ## Voir le site en local
 
